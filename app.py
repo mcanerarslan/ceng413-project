@@ -36,6 +36,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, rela
 from logic import (
     can_transition_sprint,
     derive_requirement_status,
+    derive_sprint_summary,
     derive_test_status,
     normalize_step_status,
 )
@@ -79,6 +80,20 @@ def parse_team_users(raw: Optional[str]) -> dict[str, tuple[str, str]]:
 def normalize_priority(value: str | None) -> str:
     cleaned = (value or "medium").strip().lower()
     return cleaned if cleaned in VALID_PRIORITIES else "medium"
+
+
+def safe_redirect_target(raw_next: str | None, fallback: str) -> str:
+    """Allow only local relative redirect paths to avoid open redirects."""
+    candidate = (raw_next or "").strip()
+    if (
+        candidate.startswith("/")
+        and not candidate.startswith("//")
+        and "\\" not in candidate
+        and "\n" not in candidate
+        and "\r" not in candidate
+    ):
+        return candidate
+    return fallback
 
 
 def resolve_secret_key(raw_users: str, db_url: str) -> str:
@@ -377,6 +392,7 @@ def create_app(
             filtered_reqs: dict[int, list[Requirement]] = {}
             project_reqs: dict[int, list[Requirement]] = {}
             sprint_req_ids: dict[int, set[int]] = {}
+            sprint_summaries: dict[int, dict[str, int]] = {}
             latest_runs: dict[int, Optional[TestRun]] = {}
             test_statuses: dict[int, str] = {}
             req_statuses: dict[int, str] = {}
@@ -391,9 +407,10 @@ def create_app(
                         tc_statuses_for_req: list[str] = []
                         for tc in req.tests:
                             _ = list(tc.steps)
+                            for run in tc.runs:
+                                _ = list(run.step_results)
                             latest = tc.runs[0] if tc.runs else None
                             if latest is not None:
-                                _ = list(latest.step_results)
                                 tc_status = derive_test_status(
                                     [sr.status for sr in latest.step_results]
                                 )
@@ -416,10 +433,15 @@ def create_app(
                 project_reqs[p.id] = p_reqs
                 for sp in p.sprints:
                     ids: set[int] = set()
+                    sp_req_statuses: list[str] = []
                     for link in sp.sprint_requirements:
                         _ = link.requirement
                         ids.add(link.requirement_id)
+                        sp_req_statuses.append(
+                            req_statuses.get(link.requirement_id, "waiting_for_tests")
+                        )
                     sprint_req_ids[sp.id] = ids
+                    sprint_summaries[sp.id] = derive_sprint_summary(sp_req_statuses)
 
             return render_template(
                 "index.html",
@@ -428,6 +450,7 @@ def create_app(
                 filtered_reqs=filtered_reqs,
                 project_reqs=project_reqs,
                 sprint_req_ids=sprint_req_ids,
+                sprint_summaries=sprint_summaries,
                 latest_runs=latest_runs,
                 test_statuses=test_statuses,
                 req_statuses=req_statuses,
@@ -888,6 +911,58 @@ def create_app(
             flash(f"{sprint.name} moved to {target.upper()}.")
         return redirect(url_for("home", _anchor=f"sprint-{sprint_id}"))
 
+    @flask_app.get("/sprints/<int:sprint_id>/board")
+    def sprint_board(sprint_id: int):
+        with Session(engine) as db:
+            sprint = db.get(Sprint, sprint_id)
+            if sprint is None:
+                return redirect(url_for("home"))
+            project = sprint.project
+            columns: dict[str, list[Requirement]] = {
+                "waiting_for_tests": [],
+                "failed": [],
+                "verified": [],
+            }
+            latest_runs: dict[int, Optional[TestRun]] = {}
+            test_statuses: dict[int, str] = {}
+            req_statuses: dict[int, str] = {}
+
+            for link in sprint.sprint_requirements:
+                req = link.requirement
+                _ = req.epic
+                tc_statuses: list[str] = []
+                for tc in req.tests:
+                    _ = list(tc.steps)
+                    for run in tc.runs:
+                        _ = list(run.step_results)
+                    latest = tc.runs[0] if tc.runs else None
+                    tc_status = (
+                        derive_test_status([sr.status for sr in latest.step_results])
+                        if latest is not None
+                        else "not_run"
+                    )
+                    latest_runs[tc.id] = latest
+                    test_statuses[tc.id] = tc_status
+                    tc_statuses.append(tc_status)
+                status = derive_requirement_status(tc_statuses)
+                req_statuses[req.id] = status
+                columns[status].append(req)
+
+            summary = derive_sprint_summary(list(req_statuses.values()))
+            return render_template(
+                "board.html",
+                project=project,
+                sprint=sprint,
+                columns=columns,
+                summary=summary,
+                latest_runs=latest_runs,
+                test_statuses=test_statuses,
+                req_statuses=req_statuses,
+                auth_enabled=auth_enabled,
+                current_user=session.get("user_email"),
+                current_role=session.get("user_role"),
+            )
+
     @flask_app.post("/tests/<int:test_id>/runs")
     def start_test_run(test_id: int):
         with Session(engine) as db:
@@ -915,7 +990,8 @@ def create_app(
                     )
                 db.commit()
                 flash(f"Started run #{run.id} for {tc.code}.")
-        return redirect(url_for("home", _anchor=f"tc-{test_id}"))
+        fallback = url_for("home", _anchor=f"tc-{test_id}")
+        return redirect(safe_redirect_target(request.form.get("next"), fallback))
 
     @flask_app.post("/step-results/<int:result_id>")
     def update_step_result(result_id: int):
@@ -934,7 +1010,8 @@ def create_app(
                 flash(
                     f"Step {sr.step_order} marked {new_status.upper()} — test is {run.status.upper()}."
                 )
-        return redirect(url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None))
+        fallback = url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None)
+        return redirect(safe_redirect_target(request.form.get("next"), fallback))
 
     return flask_app
 

@@ -456,3 +456,64 @@ def test_test_execution_derives_test_and_requirement_statuses(client):
     )
     assert b"test is PASSED" in s2_pass.data
     assert b"VERIFIED" in s2_pass.data
+
+
+def test_live_sprint_board_summary_and_execution_history_demo_flow(client):
+    # Full demo scenario: Project -> Epic -> Requirement -> Test w/ steps -> Sprint -> Live Board
+    client.post("/projects", data={"name": "Campus Portal"})
+    client.post("/projects/1/epics", data={"title": "Auth", "priority": "critical"})
+    client.post("/epics/1/requirements", data={"title": "Student Login", "priority": "high"})
+    client.post(
+        "/requirements/1/tests",
+        data={
+            "title": "Valid Login Flow",
+            "steps": "Open login | Page loads\nSubmit form | Dashboard opens",
+        },
+    )
+    client.post("/projects/1/sprints", data={"name": "Sprint 1", "goal": "Auth MVP"})
+    client.post("/sprints/1/requirements", data={"requirement_id": "1"})
+    client.post("/sprints/1/state", data={"state": "active"})
+
+    # 1. Board initially shows requirement in 'waiting_for_tests' column with 0% verification
+    board1 = client.get("/sprints/1/board").data.decode()
+    assert "Sprint 1" in board1
+    assert "0%" in board1
+    waiting_idx = board1.index('data-column="waiting_for_tests"')
+    failed_idx = board1.index('data-column="failed"')
+    verified_idx = board1.index('data-column="verified"')
+    card_idx = board1.index('id="board-req-1"')
+    assert waiting_idx < card_idx < failed_idx < verified_idx
+
+    # 2. Run test from board and pass both steps -> card moves to 'verified' column (100%)
+    client.post("/tests/1/runs", data={"next": "/sprints/1/board"})
+    client.post("/step-results/1", data={"status": "passed", "next": "/sprints/1/board"})
+    board_pass = client.post(
+        "/step-results/2",
+        data={"status": "passed", "actual_result": "Logged in", "next": "/sprints/1/board"},
+        follow_redirects=True,
+    ).data.decode()
+    assert "100%" in board_pass
+    assert board_pass.index('data-column="verified"') < board_pass.index('id="board-req-1"')
+
+    # 3. Start Run #2 and fail step 2 -> card immediately moves to 'failed' column, history shows 2 runs
+    client.post("/tests/1/runs", data={"next": "/sprints/1/board"})
+    client.post("/step-results/3", data={"status": "passed", "next": "/sprints/1/board"})
+    board_fail = client.post(
+        "/step-results/4",
+        data={"status": "failed", "actual_result": "Redirect loop", "next": "/sprints/1/board"},
+        follow_redirects=True,
+    ).data.decode()
+    assert "0%" in board_fail
+    f_idx = board_fail.index('data-column="failed"')
+    v_idx = board_fail.index('data-column="verified"')
+    c_idx = board_fail.index('id="board-req-1"')
+    assert f_idx < c_idx < v_idx
+    assert "Execution History (2 runs)" in board_fail
+    assert "Run #2" in board_fail and "Run #1" in board_fail
+
+    # Home page also displays live sprint summary KPI pills and execution history
+    home_html = client.get("/").data.decode()
+    assert "Total: 1" in home_html
+    assert "Failed: 1" in home_html
+    assert "Execution History (2 runs)" in home_html
+    assert "Redirect loop" in home_html

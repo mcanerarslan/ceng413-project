@@ -29,6 +29,8 @@
     button.fail-btn { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
     .run-box { background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; margin-top: 8px; }
     .run-step { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #f1f5f9; flex-wrap: wrap; font-size: 0.85rem; }
+    .kpi-strip { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; font-size: 0.8rem; }
+    .btn-link { border: 1px solid #2563eb; background: #eff6ff; color: #1d4ed8; border-radius: 6px; padding: 4px 10px; font-weight: 600; font-size: 0.84rem; text-decoration: none; display: inline-block; }
     .sprint-section { margin-top: 16px; padding-top: 12px; border-top: 1px dashed #cbd5e1; }
     .sprint-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 14px; margin-top: 10px; }
     .sprint-req-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 7px 10px; margin-top: 6px; flex-wrap: wrap; }
@@ -393,6 +395,27 @@
                         {% endfor %}
                       </div>
                     {% endif %}
+
+                    {% if tc.runs %}
+                      <details style="margin-top:6px;">
+                        <summary>Execution History ({{ tc.runs|length }} run{{ '' if tc.runs|length == 1 else 's' }})</summary>
+                        {% for hist in tc.runs %}
+                          <div class="run-box" style="margin-top:6px; padding:8px 10px;">
+                            <div style="font-size:0.83rem;">
+                              <strong>Run #{{ hist.id }}</strong>
+                              <span class="badge {{ hist.status }}">{{ hist.status.replace('_', ' ')|upper }}</span>
+                              <span class="muted">· {{ hist.executed_by }} · {{ hist.started_at }}</span>
+                            </div>
+                            {% for hsr in hist.step_results %}
+                              <div class="muted" style="font-size:0.8rem; margin-top:3px;">
+                                Step {{ hsr.step_order }}: <strong>{{ hsr.status.replace('_', ' ')|upper }}</strong> — {{ hsr.action }}
+                                {% if hsr.actual_result %} ({{ hsr.actual_result }}){% endif %}
+                              </div>
+                            {% endfor %}
+                          </div>
+                        {% endfor %}
+                      </details>
+                    {% endif %}
                   </div>
                 {% endfor %}
               </div>
@@ -434,8 +457,17 @@
                   {% if sprint.goal %}
                     <div class="muted" style="margin-top:4px;">{{ sprint.goal }}</div>
                   {% endif %}
+                  {% set ssum = sprint_summaries[sprint.id] %}
+                  <div class="kpi-strip">
+                    <span class="badge archived">Total: {{ ssum.total }}</span>
+                    <span class="badge verified">Verified: {{ ssum.verified }}</span>
+                    <span class="badge failed">Failed: {{ ssum.failed }}</span>
+                    <span class="badge waiting_for_tests">Waiting: {{ ssum.waiting_for_tests }}</span>
+                    <span class="badge planned">Pass Rate: {{ ssum.pass_rate }}%</span>
+                  </div>
                 </div>
                 <div class="actions">
+                  <a class="btn-link" href="/sprints/{{ sprint.id }}/board">Live Board</a>
                   {% if sprint.state == 'planned' %}
                     <form method="post" action="/sprints/{{ sprint.id }}/state">
                       <input type="hidden" name="state" value="active" />

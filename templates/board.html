@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ sprint.name }} — Live Sprint Board</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 24px; }
+    .wrap { max-width: 1200px; margin: 0 auto; }
+    h1 { margin: 0 0 4px; font-size: 1.5rem; }
+    .sub { color: #64748b; margin: 0; font-size: 0.9rem; }
+    .row-between { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+    .actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+    .flash { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: 8px; padding: 9px 14px; margin-bottom: 14px; font-size: 0.88rem; font-weight: 600; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0 18px; }
+    .kpi { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; }
+    .kpi-label { font-size: 0.78rem; color: #64748b; font-weight: 700; text-transform: uppercase; }
+    .kpi-value { font-size: 1.45rem; font-weight: 800; margin-top: 2px; }
+    .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    @media (max-width: 900px) { .board { grid-template-columns: 1fr; } }
+    .col { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; min-height: 220px; }
+    .col-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 2px solid #cbd5e1; font-weight: 700; }
+    .col.waiting .col-head { border-bottom-color: #f59e0b; color: #92400e; }
+    .col.failed .col-head { border-bottom-color: #ef4444; color: #991b1b; }
+    .col.verified .col-head { border-bottom-color: #22c55e; color: #166534; }
+    .req-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 11px 12px; margin-bottom: 10px; }
+    .tc-mini { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; margin-top: 8px; font-size: 0.85rem; }
+    .step-mini { border-top: 1px solid #e2e8f0; padding-top: 6px; margin-top: 6px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; }
+    .badge.critical { background: #fee2e2; color: #991b1b; }
+    .badge.high { background: #ffedd5; color: #9a3412; }
+    .badge.medium { background: #dbeafe; color: #1e40af; }
+    .badge.low, .badge.not_run { background: #f1f5f9; color: #475569; }
+    .badge.planned { background: #e0f2fe; color: #075985; }
+    .badge.active, .badge.verified, .badge.passed { background: #dcfce7; color: #166534; }
+    .badge.completed { background: #ede9fe; color: #5b21b6; }
+    .badge.archived { background: #e2e8f0; color: #475569; }
+    .badge.failed { background: #fee2e2; color: #991b1b; }
+    .badge.waiting_for_tests { background: #fef3c7; color: #92400e; }
+    .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; font-weight: 700; background: #f1f5f9; color: #334155; padding: 2px 6px; border-radius: 5px; }
+    button, .btn-link { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 6px; padding: 5px 10px; cursor: pointer; font-weight: 600; font-size: 0.82rem; text-decoration: none; display: inline-block; }
+    button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    button.pass-btn { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+    button.fail-btn { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+    input { border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 8px; font-family: inherit; font-size: 0.8rem; }
+    details summary { cursor: pointer; color: #2563eb; font-weight: 600; font-size: 0.8rem; margin-top: 6px; }
+    .muted { color: #64748b; font-size: 0.84rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="row-between" style="margin-bottom: 12px;">
+      <div>
+        <div style="margin-bottom:6px;">
+          <a class="btn-link" href="/#sprint-{{ sprint.id }}">← Back to Projects</a>
+        </div>
+        <h1>
+          {{ sprint.name }}
+          <span class="badge {{ sprint.state }}">{{ sprint.state|upper }}</span>
+        </h1>
+        <p class="sub">
+          {{ project.name }}
+          {% if sprint.start_date or sprint.end_date %} · {{ sprint.start_date or '—' }} → {{ sprint.end_date or '—' }}{% endif %}
+          {% if sprint.goal %} · {{ sprint.goal }}{% endif %}
+        </p>
+      </div>
+      {% if auth_enabled and current_user %}
+        <div class="actions">
+          <span class="muted">{{ current_user }} ({{ current_role|upper }})</span>
+          <form method="post" action="/logout">
+            <button type="submit">Sign Out</button>
+          </form>
+        </div>
+      {% endif %}
+    </div>
+
+    {% with messages = get_flashed_messages() %}
+      {% for msg in messages %}
+        <div class="flash">{{ msg }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Total Requirements</div>
+        <div class="kpi-value">{{ summary.total }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Verified</div>
+        <div class="kpi-value" style="color:#166534;">{{ summary.verified }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Failed</div>
+        <div class="kpi-value" style="color:#991b1b;">{{ summary.failed }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Waiting for Tests</div>
+        <div class="kpi-value" style="color:#92400e;">{{ summary.waiting_for_tests }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Verification Rate</div>
+        <div class="kpi-value" style="color:#1e40af;">{{ summary.pass_rate }}%</div>
+      </div>
+    </div>
+
+    {% set board_cols = [
+      ('waiting_for_tests', 'waiting', 'Waiting for tests'),
+      ('failed', 'failed', 'Failed'),
+      ('verified', 'verified', 'Verified')
+    ] %}
+    <div class="board">
+      {% for col_key, col_css, col_title in board_cols %}
+        <div class="col {{ col_css }}" data-column="{{ col_key }}">
+          <div class="col-head">
+            <span>{{ col_title }}</span>
+            <span class="badge {{ col_key }}">{{ columns[col_key]|length }}</span>
+          </div>
+
+          {% for req in columns[col_key] %}
+            <div class="req-card" id="board-req-{{ req.id }}">
+              <div>
+                <span class="code-chip">{{ req.code }}</span>
+                <strong>{{ req.title }}</strong>
+              </div>
+              <div class="actions" style="margin-top:4px;">
+                <span class="badge {{ req.priority }}">{{ req.priority|upper }}</span>
+                <span class="muted">{{ req.epic.title }}</span>
+              </div>
+
+              {% for tc in req.tests %}
+                {% set latest_run = latest_runs[tc.id] %}
+                <div class="tc-mini">
+                  <div class="row-between">
+                    <div>
+                      <span class="code-chip">{{ tc.code }}</span>
+                      <strong>{{ tc.title }}</strong>
+                      <span class="badge {{ test_statuses[tc.id] }}">{{ test_statuses[tc.id].replace('_', ' ')|upper }}</span>
+                    </div>
+                    <form method="post" action="/tests/{{ tc.id }}/runs">
+                      <input type="hidden" name="next" value="/sprints/{{ sprint.id }}/board" />
+                      <button class="primary" type="submit">▶ Run</button>
+                    </form>
+                  </div>
+
+                  {% if latest_run %}
+                    {% for sr in latest_run.step_results %}
+                      <div class="step-mini">
+                        <div>
+                          <span class="badge {{ sr.status }}">{{ sr.status.replace('_', ' ')|upper }}</span>
+                          <strong>Step {{ sr.step_order }}:</strong> {{ sr.action }}
+                          {% if sr.actual_result %}
+                            <span class="muted">({{ sr.actual_result }})</span>
+                          {% endif %}
+                        </div>
+                        <form class="actions" method="post" action="/step-results/{{ sr.id }}" style="margin-top:4px;">
+                          <input type="hidden" name="next" value="/sprints/{{ sprint.id }}/board" />
+                          <input name="actual_result" value="{{ sr.actual_result }}" placeholder="Note" style="width:120px;" />
+                          <button class="pass-btn" type="submit" name="status" value="passed">✓ Pass</button>
+                          <button class="fail-btn" type="submit" name="status" value="failed">✗ Fail</button>
+                          <button type="submit" name="status" value="not_run" title="Reset">↺</button>
+                        </form>
+                      </div>
+                    {% endfor %}
+                  {% endif %}
+
+                  {% if tc.runs %}
+                    <details>
+                      <summary>Execution History ({{ tc.runs|length }} run{{ '' if tc.runs|length == 1 else 's' }})</summary>
+                      {% for hist in tc.runs %}
+                        <div class="muted" style="margin-top:4px; border-top:1px solid #e2e8f0; padding-top:4px;">
+                          <strong>Run #{{ hist.id }}</strong>
+                          <span class="badge {{ hist.status }}">{{ hist.status.replace('_', ' ')|upper }}</span>
+                          · {{ hist.executed_by }} · {{ hist.started_at }}
+                        </div>
+                      {% endfor %}
+                    </details>
+                  {% endif %}
+                </div>
+              {% else %}
+                <p class="muted" style="margin:6px 0 0;">No test cases linked yet.</p>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="muted" style="margin:4px 0 0;">No requirements in this column.</p>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</body>
+</html>
