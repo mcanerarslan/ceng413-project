@@ -42,3 +42,21 @@ def test_fr02_edit_project(client):
     assert b"Updated Portal" in resp.data
     assert b"New desc" in resp.data
     assert b"Old Name" not in resp.data
+
+
+def test_fr03_archive_and_restore_project(client):
+    client.post("/projects", data={"name": "Legacy App"})
+    assert b"Legacy App" in client.get("/").data
+
+    # Archiving hides it from default active list
+    client.post("/projects/1/archive")
+    assert b"Legacy App" not in client.get("/").data
+
+    # Visible when show_archived=1
+    archived_page = client.get("/?show_archived=1").data
+    assert b"Legacy App" in archived_page
+    assert b"Archived" in archived_page
+
+    # Restoring brings it back to active list
+    client.post("/projects/1/archive")
+    assert b"Legacy App" in client.get("/").data

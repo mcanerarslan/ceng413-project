@@ -5,7 +5,7 @@ import os
 from typing import Optional
 
 from flask import Flask, jsonify, redirect, render_template, request, url_for
-from sqlalchemy import Integer, String, Text, create_engine, select, text
+from sqlalchemy import Boolean, Integer, String, Text, create_engine, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
@@ -32,6 +32,7 @@ class Project(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="")
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 def create_app(database_url: Optional[str] = None) -> Flask:
@@ -57,9 +58,13 @@ def create_app(database_url: Optional[str] = None) -> Flask:
 
     @flask_app.get("/")
     def home():
+        show_archived = request.args.get("show_archived", "0") == "1"
         with Session(engine) as db:
-            projects = list(db.scalars(select(Project).order_by(Project.id)).all())
-            return render_template("index.html", projects=projects)
+            stmt = select(Project).order_by(Project.archived, Project.id)
+            if not show_archived:
+                stmt = stmt.where(Project.archived.is_(False))
+            projects = list(db.scalars(stmt).all())
+            return render_template("index.html", projects=projects, show_archived=show_archived)
 
     # FR-01: Create Project
     @flask_app.post("/projects")
@@ -85,6 +90,17 @@ def create_app(database_url: Optional[str] = None) -> Flask:
                     project.description = description
                     db.commit()
         return redirect(url_for("home"))
+
+    # FR-03: Archive / Restore Project
+    @flask_app.post("/projects/<int:project_id>/archive")
+    def archive_project(project_id: int):
+        with Session(engine) as db:
+            project = db.get(Project, project_id)
+            if project is not None:
+                project.archived = not project.archived
+                db.commit()
+        show_archived = request.form.get("show_archived", "0")
+        return redirect(url_for("home", show_archived=show_archived))
 
     return flask_app
 
