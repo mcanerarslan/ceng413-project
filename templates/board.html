@@ -46,6 +46,11 @@
     input { border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 8px; font-family: inherit; font-size: 0.8rem; }
     details summary { cursor: pointer; color: #2563eb; font-weight: 600; font-size: 0.8rem; margin-top: 6px; }
     .muted { color: #64748b; font-size: 0.84rem; }
+    .col-desc { font-size: 0.78rem; color: #64748b; margin: -4px 0 10px; }
+    .team-footer { margin-top: 28px; padding-top: 14px; border-top: 1px solid #e2e8f0; color: #64748b; font-size: 0.82rem; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .team-footer strong { color: #334155; }
+    .team-footer a { color: #2563eb; text-decoration: none; }
+    .team-footer a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
@@ -64,6 +69,7 @@
           {% if sprint.start_date or sprint.end_date %} · {{ sprint.start_date or '—' }} → {{ sprint.end_date or '—' }}{% endif %}
           {% if sprint.goal %} · {{ sprint.goal }}{% endif %}
         </p>
+        <p class="muted" style="margin:4px 0 0;">Live verification board — marking any test step below immediately updates the test, requirement, and sprint status.</p>
       </div>
       {% if auth_enabled and current_user %}
         <div class="actions">
@@ -105,17 +111,18 @@
     </div>
 
     {% set board_cols = [
-      ('waiting_for_tests', 'waiting', 'Waiting for tests'),
-      ('failed', 'failed', 'Failed'),
-      ('verified', 'verified', 'Verified')
+      ('waiting_for_tests', 'waiting', 'Waiting for tests', 'No linked test cases yet or some steps have not been run.'),
+      ('failed', 'failed', 'Failed', 'At least one linked test case has a failed step.'),
+      ('verified', 'verified', 'Verified', 'All linked test cases have passed every step.')
     ] %}
     <div class="board">
-      {% for col_key, col_css, col_title in board_cols %}
+      {% for col_key, col_css, col_title, col_desc in board_cols %}
         <div class="col {{ col_css }}" data-column="{{ col_key }}">
           <div class="col-head">
             <span>{{ col_title }}</span>
             <span class="badge {{ col_key }}">{{ columns[col_key]|length }}</span>
           </div>
+          <div class="col-desc">{{ col_desc }}</div>
 
           {% for req in columns[col_key] %}
             <div class="req-card" id="board-req-{{ req.id }}">
@@ -187,6 +194,17 @@
         </div>
       {% endfor %}
     </div>
+
+    <footer class="team-footer">
+      <div>
+        <strong>CENG413 · Group 34</strong> · Okan University Computer Engineering<br />
+        GitHub Repository: <a href="https://github.com/mcanerarslan/ceng413-project" target="_blank" rel="noopener noreferrer">github.com/mcanerarslan/ceng413-project</a>
+      </div>
+      <div style="text-align:right; line-height:1.6;">
+        <div><strong>220212028</strong> Yaren Yilmaz (<a href="mailto:yyilmaz8@stu.okan.edu.tr">yyilmaz8@stu.okan.edu.tr</a>)</div>
+        <div><strong>230212060</strong> Mahmut Caner Arslan (<a href="mailto:maharslan@stu.okan.edu.tr">maharslan@stu.okan.edu.tr</a>)</div>
+      </div>
+    </footer>
   </div>
 </body>
 </html>

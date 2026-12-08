@@ -56,14 +56,21 @@
     .tc-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 9px 12px; margin-top: 8px; }
     .step-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #e2e8f0; margin-top: 4px; flex-wrap: wrap; font-size: 0.86rem; }
     .muted { color: #64748b; font-size: 0.88rem; }
+    .guide-bar { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 10px; padding: 11px 14px; margin-bottom: 16px; font-size: 0.86rem; line-height: 1.5; }
+    .team-footer { margin-top: 28px; padding-top: 14px; border-top: 1px solid #e2e8f0; color: #64748b; font-size: 0.82rem; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .team-footer strong { color: #334155; }
+    .team-footer a { color: #2563eb; text-decoration: none; }
+    .team-footer a:hover { text-decoration: underline; }
+    .hint { color: #64748b; font-size: 0.84rem; margin: 4px 0 0; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="row-between" style="margin-bottom: 16px;">
+    <div class="row-between" style="margin-bottom: 12px;">
       <div>
         <h1>Requirements, Sprints &amp; Tests Tracker</h1>
-        <p class="sub" style="margin-bottom:0;">CENG413 · Group 34 · VibeHub Ready Service</p>
+        <p class="sub" style="margin-bottom:4px;">Okan University · Computer Engineering · CENG413 Term Project · Group 34</p>
+        <p class="hint" style="margin-top:0;">Track projects, prioritized epics, functional requirements, test cases, and live sprint verification in one place.</p>
       </div>
       {% if auth_enabled and current_user %}
         <div class="actions">
@@ -75,6 +82,12 @@
       {% endif %}
     </div>
 
+    <div class="guide-bar">
+      <strong>Traceability workflow:</strong> Project → Prioritized Epic → Functional Requirement → Test Case &amp; Ordered Steps → Sprint → Live Board.
+      <br />
+      <strong>Live status rules:</strong> Any failed step marks the test and requirement as <em>Failed</em>; passing all steps across all linked tests marks the requirement as <em>Verified</em>; otherwise it remains <em>Waiting for tests</em>.
+    </div>
+
     {% with messages = get_flashed_messages() %}
       {% for msg in messages %}
         <div class="flash">{{ msg }}</div>
@@ -83,7 +96,10 @@
 
     <div class="card">
       <div class="row-between">
-        <h3 style="margin:0;">Create Project</h3>
+        <div>
+          <h3 style="margin:0;">Create Project</h3>
+          <p class="hint">Start a new product workspace. Completed projects can be archived anytime without deleting records.</p>
+        </div>
         <div class="actions">
           {% if show_archived %}
             <a href="/" style="font-size:0.86rem; color:#2563eb; font-weight:600; text-decoration:none;">Hide archived projects</a>
@@ -101,6 +117,10 @@
 
     {% if all_epics %}
       <div class="card">
+        <div style="margin-bottom:8px;">
+          <strong style="font-size:0.9rem;">Filter Requirements</strong>
+          <span class="muted" style="margin-left:6px; font-size:0.82rem;">Search by requirement code, title, or acceptance criteria, or narrow by epic and priority.</span>
+        </div>
         <form class="inline" method="get" action="/" style="margin-top:0;">
           {% if show_archived %}
             <input type="hidden" name="show_archived" value="1" />
@@ -432,7 +452,10 @@
 
         <div class="sprint-section">
           <div class="row-between">
-            <h3 style="margin:0; font-size:1rem;">Sprints</h3>
+            <div>
+              <h3 style="margin:0; font-size:1rem;">Sprints</h3>
+              <p class="hint">Group requirements into time-boxed iterations (Planned → Active → Completed → Archived) and open the Live Board for real-time QA tracking.</p>
+            </div>
           </div>
           <details>
             <summary>+ Add sprint</summary>
@@ -548,6 +571,17 @@
     {% else %}
       <p class="muted">No projects yet. Create your first project above.</p>
     {% endfor %}
+
+    <footer class="team-footer">
+      <div>
+        <strong>CENG413 · Group 34</strong> · Okan University Computer Engineering<br />
+        GitHub Repository: <a href="https://github.com/mcanerarslan/ceng413-project" target="_blank" rel="noopener noreferrer">github.com/mcanerarslan/ceng413-project</a>
+      </div>
+      <div style="text-align:right; line-height:1.6;">
+        <div><strong>220212028</strong> Yaren Yilmaz (<a href="mailto:yyilmaz8@stu.okan.edu.tr">yyilmaz8@stu.okan.edu.tr</a>)</div>
+        <div><strong>230212060</strong> Mahmut Caner Arslan (<a href="mailto:maharslan@stu.okan.edu.tr">maharslan@stu.okan.edu.tr</a>)</div>
+      </div>
+    </footer>
   </div>
 </body>
 </html>

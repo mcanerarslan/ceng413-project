@@ -3,8 +3,8 @@
 Okan University **CENG413 Term Project** — **Group 34**
 
 - **Team Members:**
-  - Mahmut Caner Arslan (`230212060`)
-  - Yaren Yılmaz (`220212028`)
+  - Mahmut Caner Arslan (`230212060`) — `maharslan@stu.okan.edu.tr`
+  - Yaren Yilmaz (`220212028`) — `yyilmaz8@stu.okan.edu.tr`
 - **Live VibeHub URL:** https://ceng413-230212060-220212028.okan-uni.atptech.services/
 - **Stack:** Python 3.12 · Flask 3.1.3 · SQLAlchemy 2 · PostgreSQL 16 (psycopg3) · Gunicorn · Jinja2
 

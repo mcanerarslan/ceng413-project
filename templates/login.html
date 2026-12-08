@@ -15,12 +15,15 @@
     button { width: 100%; border: 1px solid #2563eb; background: #2563eb; color: #fff; border-radius: 6px; padding: 10px 14px; cursor: pointer; font-weight: 600; font-size: 0.94rem; margin-top: 6px; }
     button:hover { background: #1d4ed8; }
     .alert { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-radius: 6px; padding: 9px 12px; font-size: 0.86rem; margin-bottom: 14px; }
+    .team-note { margin-top: 18px; padding-top: 12px; border-top: 1px solid #e2e8f0; color: #64748b; font-size: 0.78rem; line-height: 1.55; }
+    .team-note strong { color: #334155; }
   </style>
 </head>
 <body>
   <div class="login-card">
     <h1>Team Sign In</h1>
-    <p class="sub">Requirements, Sprints &amp; Tests Tracker · CENG413 Group 34</p>
+    <p class="sub">Requirements, Sprints &amp; Tests Tracker<br />Okan University · CENG413 Term Project · Group 34</p>
+    <p class="sub" style="margin-top:-10px; font-size:0.84rem;">Sign in with your team credentials to manage projects, prioritized epics, requirements, sprints, and live QA test runs.</p>
 
     {% if error %}
       <div class="alert">{{ error }}</div>
@@ -37,6 +40,13 @@
       </div>
       <button type="submit">Sign In</button>
     </form>
+
+    <div class="team-note">
+      <strong>Group 34 Team:</strong><br />
+      220212028 · Yaren Yilmaz (yyilmaz8@stu.okan.edu.tr)<br />
+      230212060 · Mahmut Caner Arslan (maharslan@stu.okan.edu.tr)<br />
+      GitHub: <a href="https://github.com/mcanerarslan/ceng413-project" target="_blank" rel="noopener noreferrer" style="color:#2563eb; text-decoration:none;">github.com/mcanerarslan/ceng413-project</a>
+    </div>
   </div>
 </body>
 </html>
