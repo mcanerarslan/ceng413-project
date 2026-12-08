@@ -1,7 +1,9 @@
 .git
+.github
 .env*
 .vibehub/samples/
 *.md
+pipeline.sh
 .venv
 __pycache__
 tests
