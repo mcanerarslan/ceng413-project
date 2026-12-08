@@ -1,12 +1,24 @@
 """Requirements, Sprints & Tests Tracker — CENG413 Group 34."""
 from __future__ import annotations
 
+import hashlib
 import hmac
 import os
+import re
 import secrets
+from datetime import timedelta
 from typing import Optional
 
-from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from flask import (
+    Flask,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 from sqlalchemy import (
     Boolean,
     ForeignKey,
@@ -59,6 +71,45 @@ def parse_team_users(raw: Optional[str]) -> dict[str, tuple[str, str]]:
 def normalize_priority(value: str | None) -> str:
     cleaned = (value or "medium").strip().lower()
     return cleaned if cleaned in VALID_PRIORITIES else "medium"
+
+
+def resolve_secret_key(raw_users: str, db_url: str) -> str:
+    """Return SECRET_KEY env var, or a worker-consistent fallback derived from runtime env.
+
+    Without this, Gunicorn multi-worker processes would each generate a different
+    random key when SECRET_KEY is unset and randomly log users out across workers.
+    """
+    explicit = os.environ.get("SECRET_KEY", "").strip()
+    if explicit:
+        return explicit
+    seed = f"{raw_users}|{db_url}".strip("|")
+    if seed:
+        return hashlib.sha256(seed.encode("utf-8")).hexdigest()
+    return secrets.token_hex(32)
+
+
+def next_code(prefix: str, existing_codes: list[str]) -> str:
+    """Generate the next unused sequential code (e.g. REQ-03) even after deletions."""
+    pattern = re.compile(rf"^{re.escape(prefix)}-(\d+)$")
+    highest = 0
+    for code in existing_codes:
+        m = pattern.match((code or "").strip().upper())
+        if m:
+            highest = max(highest, int(m.group(1)))
+    return f"{prefix}-{highest + 1:02d}"
+
+
+def init_database(engine) -> None:
+    """Create tables safely without multi-worker/multi-replica race conditions."""
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            conn.execute(text("SELECT pg_advisory_lock(413001)"))
+            try:
+                Base.metadata.create_all(bind=conn, checkfirst=True)
+            finally:
+                conn.execute(text("SELECT pg_advisory_unlock(413001)"))
+    else:
+        Base.metadata.create_all(engine, checkfirst=True)
 
 
 class Base(DeclarativeBase):
@@ -152,18 +203,19 @@ def create_app(
     app_users_raw: Optional[str] = None,
 ) -> Flask:
     flask_app = Flask(__name__)
-    flask_app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
-    flask_app.config["SESSION_COOKIE_HTTPONLY"] = True
-    flask_app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-
     raw_users = os.environ.get("APP_USERS", "") if app_users_raw is None else app_users_raw
     team_users = parse_team_users(raw_users)
     auth_enabled = bool(team_users)
 
     db_url = database_url or get_database_url()
+    flask_app.secret_key = resolve_secret_key(raw_users, db_url)
+    flask_app.config["SESSION_COOKIE_HTTPONLY"] = True
+    flask_app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    flask_app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=7)
+
     connect_args = {"check_same_thread": False} if db_url.startswith("sqlite") else {}
     engine = create_engine(db_url, pool_pre_ping=True, connect_args=connect_args)
-    Base.metadata.create_all(engine)
+    init_database(engine)
     flask_app.extensions["engine"] = engine
 
     # Health probes MUST stay registered before auth checks and always return 200
@@ -201,6 +253,7 @@ def create_app(
             password = request.form.get("password") or ""
             record = team_users.get(email)
             if record is not None and hmac.compare_digest(record[0], password):
+                session.permanent = True
                 session["user_email"] = email
                 session["user_role"] = record[1]
                 return redirect(url_for("home"))
@@ -269,8 +322,12 @@ def create_app(
         description = (request.form.get("description") or "").strip()
         if name:
             with Session(engine) as db:
-                db.add(Project(name=name, description=description))
+                project = Project(name=name, description=description)
+                db.add(project)
                 db.commit()
+                project_id = project.id
+            flash("Project created.")
+            return redirect(url_for("home", _anchor=f"project-{project_id}"))
         return redirect(url_for("home"))
 
     # FR-02: Edit Project
@@ -285,7 +342,7 @@ def create_app(
                     project.name = name
                     project.description = description
                     db.commit()
-        return redirect(url_for("home"))
+        return redirect(url_for("home", _anchor=f"project-{project_id}"))
 
     # FR-03: Archive / Restore Project
     @flask_app.post("/projects/<int:project_id>/archive")
@@ -313,16 +370,16 @@ def create_app(
                         rank = int(raw_rank) if raw_rank else len(project.epics) + 1
                     except ValueError:
                         rank = len(project.epics) + 1
-                    db.add(
-                        Epic(
-                            project_id=project_id,
-                            title=title,
-                            description=description,
-                            priority=priority,
-                            priority_rank=rank,
-                        )
+                    epic = Epic(
+                        project_id=project_id,
+                        title=title,
+                        description=description,
+                        priority=priority,
+                        priority_rank=rank,
                     )
+                    db.add(epic)
                     db.commit()
+                    return redirect(url_for("home", _anchor=f"epic-{epic.id}"))
         return redirect(url_for("home"))
 
     @flask_app.post("/epics/<int:epic_id>/edit")
@@ -339,7 +396,7 @@ def create_app(
                     if raw_rank.isdigit():
                         epic.priority_rank = int(raw_rank)
                     db.commit()
-        return redirect(url_for("home"))
+        return redirect(url_for("home", _anchor=f"epic-{epic_id}"))
 
     @flask_app.post("/epics/<int:epic_id>/delete")
     def delete_epic(epic_id: int):
@@ -359,27 +416,28 @@ def create_app(
                 if epic is not None:
                     code = (request.form.get("code") or "").strip().upper()
                     if not code:
-                        total = len(
+                        existing = list(
                             db.scalars(
-                                select(Requirement.id)
+                                select(Requirement.code)
                                 .join(Epic, Requirement.epic_id == Epic.id)
                                 .where(Epic.project_id == epic.project_id)
                             ).all()
                         )
-                        code = f"REQ-{total + 1:02d}"
-                    db.add(
-                        Requirement(
-                            epic_id=epic.id,
-                            code=code[:32],
-                            title=title,
-                            description=(request.form.get("description") or "").strip(),
-                            acceptance_criteria=(
-                                request.form.get("acceptance_criteria") or ""
-                            ).strip(),
-                            priority=normalize_priority(request.form.get("priority")),
-                        )
+                        code = next_code("REQ", existing)
+                    req = Requirement(
+                        epic_id=epic.id,
+                        code=code[:32],
+                        title=title,
+                        description=(request.form.get("description") or "").strip(),
+                        acceptance_criteria=(
+                            request.form.get("acceptance_criteria") or ""
+                        ).strip(),
+                        priority=normalize_priority(request.form.get("priority")),
                     )
+                    db.add(req)
                     db.commit()
+                    flash(f"Requirement {code} added.")
+                    return redirect(url_for("home", _anchor=f"req-{req.id}"))
         return redirect(url_for("home"))
 
     @flask_app.post("/requirements/<int:req_id>/edit")
@@ -404,7 +462,7 @@ def create_app(
                         if target_epic is not None and target_epic.project_id == req.epic.project_id:
                             req.epic_id = target_epic.id
                     db.commit()
-        return redirect(url_for("home"))
+        return redirect(url_for("home", _anchor=f"req-{req_id}"))
 
     @flask_app.post("/requirements/<int:req_id>/delete")
     def delete_requirement(req_id: int):
@@ -424,15 +482,15 @@ def create_app(
                 if req is not None:
                     code = (request.form.get("code") or "").strip().upper()
                     if not code:
-                        total = len(
+                        existing = list(
                             db.scalars(
-                                select(TestCase.id)
+                                select(TestCase.code)
                                 .join(Requirement, TestCase.requirement_id == Requirement.id)
                                 .join(Epic, Requirement.epic_id == Epic.id)
                                 .where(Epic.project_id == req.epic.project_id)
                             ).all()
                         )
-                        code = f"TC-{total + 1:02d}"
+                        code = next_code("TC", existing)
                     tc = TestCase(
                         requirement_id=req.id,
                         code=code[:32],
@@ -456,6 +514,8 @@ def create_app(
                             )
                         )
                     db.commit()
+                    flash(f"Test case {code} added.")
+                    return redirect(url_for("home", _anchor=f"tc-{tc.id}"))
         return redirect(url_for("home"))
 
     @flask_app.post("/tests/<int:test_id>/edit")
@@ -472,7 +532,7 @@ def create_app(
                     tc.description = (request.form.get("description") or "").strip()
                     tc.preconditions = (request.form.get("preconditions") or "").strip()
                     db.commit()
-        return redirect(url_for("home"))
+        return redirect(url_for("home", _anchor=f"tc-{test_id}"))
 
     @flask_app.post("/tests/<int:test_id>/delete")
     def delete_test_case(test_id: int):
@@ -489,17 +549,18 @@ def create_app(
             source = db.get(TestCase, test_id)
             if source is not None:
                 project_id = source.requirement.epic.project_id
-                total = len(
+                existing = list(
                     db.scalars(
-                        select(TestCase.id)
+                        select(TestCase.code)
                         .join(Requirement, TestCase.requirement_id == Requirement.id)
                         .join(Epic, Requirement.epic_id == Epic.id)
                         .where(Epic.project_id == project_id)
                     ).all()
                 )
+                clone_code = next_code("TC", existing)
                 clone = TestCase(
                     requirement_id=source.requirement_id,
-                    code=f"TC-{total + 1:02d}",
+                    code=clone_code,
                     title=f"{source.title} (Copy)",
                     description=source.description,
                     preconditions=source.preconditions,
@@ -516,6 +577,8 @@ def create_app(
                         )
                     )
                 db.commit()
+                flash(f"Copied test case as {clone_code}.")
+                return redirect(url_for("home", _anchor=f"tc-{clone.id}"))
         return redirect(url_for("home"))
 
     @flask_app.post("/tests/<int:test_id>/steps")
@@ -534,26 +597,30 @@ def create_app(
                         )
                     )
                     db.commit()
-        return redirect(url_for("home"))
+        return redirect(url_for("home", _anchor=f"tc-{test_id}"))
 
     @flask_app.post("/steps/<int:step_id>/edit")
     def edit_test_step(step_id: int):
         action = (request.form.get("action") or "").strip()
+        tc_id = None
         if action:
             with Session(engine) as db:
                 step = db.get(TestStep, step_id)
                 if step is not None:
+                    tc_id = step.test_case_id
                     step.action = action
                     step.expected_result = (request.form.get("expected_result") or "").strip()
                     db.commit()
-        return redirect(url_for("home"))
+        return redirect(url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None))
 
     @flask_app.post("/steps/<int:step_id>/move")
     def move_test_step(step_id: int):
         direction = (request.form.get("direction") or "").strip().lower()
+        tc_id = None
         with Session(engine) as db:
             step = db.get(TestStep, step_id)
             if step is not None:
+                tc_id = step.test_case_id
                 steps = list(
                     db.scalars(
                         select(TestStep)
@@ -568,10 +635,11 @@ def create_app(
                     for order, s in enumerate(steps, start=1):
                         s.step_order = order
                     db.commit()
-        return redirect(url_for("home"))
+        return redirect(url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None))
 
     @flask_app.post("/steps/<int:step_id>/delete")
     def delete_test_step(step_id: int):
+        tc_id = None
         with Session(engine) as db:
             step = db.get(TestStep, step_id)
             if step is not None:
@@ -586,7 +654,7 @@ def create_app(
                 for order, s in enumerate(remaining, start=1):
                     s.step_order = order
                 db.commit()
-        return redirect(url_for("home"))
+        return redirect(url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None))
 
     return flask_app
 

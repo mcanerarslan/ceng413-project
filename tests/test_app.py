@@ -295,3 +295,22 @@ def test_copy_test_case_clones_steps(client):
     assert b"Login flow (Copy)" in resp.data
     assert resp.data.count(b"Step 1:</strong> Open form") == 2
     assert resp.data.count(b"Step 2:</strong> Submit") == 2
+
+
+def test_multi_worker_session_key_is_consistent_without_secret_key(monkeypatch):
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    app1 = create_app("sqlite:///:memory:", app_users_raw="alice@example.com:pass1:pm")
+    app2 = create_app("sqlite:///:memory:", app_users_raw="alice@example.com:pass1:pm")
+    assert app1.secret_key == app2.secret_key
+    app1.extensions["engine"].dispose()
+    app2.extensions["engine"].dispose()
+
+
+def test_sequential_codes_do_not_duplicate_after_deletion(client):
+    client.post("/projects", data={"name": "Campus Portal"})
+    client.post("/projects/1/epics", data={"title": "Auth"})
+    client.post("/epics/1/requirements", data={"title": "First req"})
+    client.post("/epics/1/requirements", data={"title": "Second req"})
+    client.post("/requirements/1/delete")
+    resp = client.post("/epics/1/requirements", data={"title": "Third req"}, follow_redirects=True)
+    assert b"REQ-03" in resp.data
