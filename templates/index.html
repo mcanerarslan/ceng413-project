@@ -21,6 +21,14 @@
     .badge.planned { background: #e0f2fe; color: #075985; }
     .badge.active { background: #dcfce7; color: #166534; }
     .badge.completed { background: #ede9fe; color: #5b21b6; }
+    .badge.verified, .badge.passed { background: #dcfce7; color: #166534; }
+    .badge.failed { background: #fee2e2; color: #991b1b; }
+    .badge.waiting_for_tests { background: #fef3c7; color: #92400e; }
+    .badge.not_run { background: #f1f5f9; color: #475569; }
+    button.pass-btn { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+    button.fail-btn { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+    .run-box { background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; margin-top: 8px; }
+    .run-step { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #f1f5f9; flex-wrap: wrap; font-size: 0.85rem; }
     .sprint-section { margin-top: 16px; padding-top: 12px; border-top: 1px dashed #cbd5e1; }
     .sprint-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 14px; margin-top: 10px; }
     .sprint-req-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 7px 10px; margin-top: 6px; flex-wrap: wrap; }
@@ -220,6 +228,7 @@
                     <span class="code-chip">{{ req.code }}</span>
                     <strong>{{ req.title }}</strong>
                     <span class="badge {{ req.priority }}">{{ req.priority|upper }}</span>
+                    <span class="badge {{ req_statuses[req.id] }}">{{ req_statuses[req.id].replace('_', ' ')|upper }}</span>
                     <span class="badge archived">{{ req.tests|length }} test{{ '' if req.tests|length == 1 else 's' }}</span>
                   </div>
                   <div class="actions">
@@ -279,8 +288,12 @@
                       <div>
                         <span class="code-chip">{{ tc.code }}</span>
                         <strong>{{ tc.title }}</strong>
+                        <span class="badge {{ test_statuses[tc.id] }}">{{ test_statuses[tc.id].replace('_', ' ')|upper }}</span>
                       </div>
                       <div class="actions">
+                        <form method="post" action="/tests/{{ tc.id }}/runs">
+                          <button class="primary" type="submit">▶ Run Test</button>
+                        </form>
                         <form method="post" action="/tests/{{ tc.id }}/copy">
                           <button type="submit">Copy</button>
                         </form>
@@ -348,6 +361,38 @@
                         <button class="primary" type="submit">Add Step</button>
                       </form>
                     </details>
+
+                    {% set latest_run = latest_runs[tc.id] %}
+                    {% if latest_run %}
+                      <div class="run-box">
+                        <div class="row-between">
+                          <div style="font-size:0.84rem;">
+                            <strong>Run #{{ latest_run.id }}</strong>
+                            <span class="badge {{ latest_run.status }}">{{ latest_run.status.replace('_', ' ')|upper }}</span>
+                            <span class="muted">· {{ latest_run.executed_by }} · {{ latest_run.started_at }}</span>
+                          </div>
+                        </div>
+                        {% for sr in latest_run.step_results %}
+                          <div class="run-step">
+                            <div>
+                              <span class="badge {{ sr.status }}">{{ sr.status.replace('_', ' ')|upper }}</span>
+                              <strong>Step {{ sr.step_order }}:</strong> {{ sr.action }}
+                              {% if sr.actual_result %}
+                                <span class="muted">· Note: {{ sr.actual_result }}</span>
+                              {% endif %}
+                            </div>
+                            <form class="actions" method="post" action="/step-results/{{ sr.id }}">
+                              <input name="actual_result" value="{{ sr.actual_result }}" placeholder="Actual result / note" style="width:170px; padding:4px 8px; font-size:0.82rem;" />
+                              <button class="pass-btn" type="submit" name="status" value="passed">✓ Pass</button>
+                              <button class="fail-btn" type="submit" name="status" value="failed">✗ Fail</button>
+                              <button type="submit" name="status" value="not_run" title="Reset step">↺</button>
+                            </form>
+                          </div>
+                        {% else %}
+                          <p class="muted" style="margin:6px 0 0;">Add steps to this test case and start a new run to record results.</p>
+                        {% endfor %}
+                      </div>
+                    {% endif %}
                   </div>
                 {% endfor %}
               </div>
@@ -433,6 +478,7 @@
                         <span class="code-chip">{{ link.requirement.code }}</span>
                         <strong>{{ link.requirement.title }}</strong>
                         <span class="badge {{ link.requirement.priority }}">{{ link.requirement.priority|upper }}</span>
+                        <span class="badge {{ req_statuses[link.requirement.id] }}">{{ req_statuses[link.requirement.id].replace('_', ' ')|upper }}</span>
                       </div>
                       <form method="post" action="/sprints/{{ sprint.id }}/requirements/{{ link.requirement.id }}/remove">
                         <button class="danger" type="submit">Remove</button>

@@ -406,3 +406,53 @@ def test_remove_requirement_from_sprint_and_state_transitions(client):
     # Terminal archived state rejects further transitions
     after_archive = client.post("/sprints/1/state", data={"state": "active"})
     assert after_archive.status_code == 400
+
+
+def test_test_execution_derives_test_and_requirement_statuses(client):
+    client.post("/projects", data={"name": "Campus Portal"})
+    client.post("/projects/1/epics", data={"title": "Auth"})
+    client.post("/epics/1/requirements", data={"title": "User login"})
+    client.post(
+        "/requirements/1/tests",
+        data={
+            "title": "Login validation",
+            "steps": "Open login | Form shown\nSubmit valid credentials | Home shown",
+        },
+    )
+
+    # Before running, requirement is WAITING FOR TESTS
+    initial = client.get("/").data
+    assert b"WAITING FOR TESTS" in initial
+
+    # Start test run
+    started = client.post("/tests/1/runs", follow_redirects=True)
+    assert started.status_code == 200
+    assert b"Run #1" in started.data
+
+    # Pass step 1 only -> test still NOT RUN (incomplete), requirement still WAITING FOR TESTS
+    s1 = client.post(
+        "/step-results/1",
+        data={"status": "passed", "actual_result": "Form rendered"},
+        follow_redirects=True,
+    )
+    assert b"Form rendered" in s1.data
+    assert b"WAITING FOR TESTS" in s1.data
+
+    # Fail step 2 -> test immediately FAILED, requirement immediately FAILED
+    s2_fail = client.post(
+        "/step-results/2",
+        data={"status": "failed", "actual_result": "500 error on submit"},
+        follow_redirects=True,
+    )
+    assert b"500 error on submit" in s2_fail.data
+    assert b"test is FAILED" in s2_fail.data
+    assert b"FAILED" in s2_fail.data
+
+    # Fix and pass step 2 -> all steps passed -> test PASSED and requirement VERIFIED
+    s2_pass = client.post(
+        "/step-results/2",
+        data={"status": "passed", "actual_result": "Redirected to dashboard"},
+        follow_redirects=True,
+    )
+    assert b"test is PASSED" in s2_pass.data
+    assert b"VERIFIED" in s2_pass.data

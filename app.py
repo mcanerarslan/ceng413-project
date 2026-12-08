@@ -6,7 +6,7 @@ import hmac
 import os
 import re
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from flask import (
@@ -33,7 +33,12 @@ from sqlalchemy import (
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
-from logic import can_transition_sprint
+from logic import (
+    can_transition_sprint,
+    derive_requirement_status,
+    derive_test_status,
+    normalize_step_status,
+)
 
 VALID_PRIORITIES = {"critical", "high", "medium", "low"}
 PUBLIC_ENDPOINTS = {"healthz", "readyz", "login", "logout"}
@@ -196,6 +201,11 @@ class TestCase(Base):
         cascade="all, delete-orphan",
         order_by="TestStep.step_order, TestStep.id",
     )
+    runs: Mapped[list[TestRun]] = relationship(
+        back_populates="test_case",
+        cascade="all, delete-orphan",
+        order_by="TestRun.id.desc()",
+    )
 
 
 class TestStep(Base):
@@ -243,6 +253,42 @@ class SprintRequirement(Base):
 
     sprint: Mapped[Sprint] = relationship(back_populates="sprint_requirements")
     requirement: Mapped[Requirement] = relationship(back_populates="sprint_links")
+
+
+class TestRun(Base):
+    __tablename__ = "test_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    test_case_id: Mapped[int] = mapped_column(ForeignKey("test_cases.id", ondelete="CASCADE"))
+    executed_by: Mapped[str] = mapped_column(String(160), default="")
+    started_at: Mapped[str] = mapped_column(String(32), default="")
+    status: Mapped[str] = mapped_column(String(20), default="not_run")
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+    test_case: Mapped[TestCase] = relationship(back_populates="runs")
+    step_results: Mapped[list[StepResult]] = relationship(
+        back_populates="test_run",
+        cascade="all, delete-orphan",
+        order_by="StepResult.step_order, StepResult.id",
+    )
+
+
+class StepResult(Base):
+    __tablename__ = "step_results"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    test_run_id: Mapped[int] = mapped_column(ForeignKey("test_runs.id", ondelete="CASCADE"))
+    test_step_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("test_steps.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    step_order: Mapped[int] = mapped_column(Integer, default=1)
+    action: Mapped[str] = mapped_column(Text, nullable=False)
+    expected_result: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="not_run")
+    actual_result: Mapped[str] = mapped_column(Text, default="")
+
+    test_run: Mapped[TestRun] = relationship(back_populates="step_results")
 
 
 def create_app(
@@ -331,6 +377,9 @@ def create_app(
             filtered_reqs: dict[int, list[Requirement]] = {}
             project_reqs: dict[int, list[Requirement]] = {}
             sprint_req_ids: dict[int, set[int]] = {}
+            latest_runs: dict[int, Optional[TestRun]] = {}
+            test_statuses: dict[int, str] = {}
+            req_statuses: dict[int, str] = {}
 
             for p in projects:
                 p_reqs: list[Requirement] = []
@@ -339,8 +388,21 @@ def create_app(
                     reqs = []
                     for req in ep.requirements:
                         p_reqs.append(req)
+                        tc_statuses_for_req: list[str] = []
                         for tc in req.tests:
                             _ = list(tc.steps)
+                            latest = tc.runs[0] if tc.runs else None
+                            if latest is not None:
+                                _ = list(latest.step_results)
+                                tc_status = derive_test_status(
+                                    [sr.status for sr in latest.step_results]
+                                )
+                            else:
+                                tc_status = "not_run"
+                            latest_runs[tc.id] = latest
+                            test_statuses[tc.id] = tc_status
+                            tc_statuses_for_req.append(tc_status)
+                        req_statuses[req.id] = derive_requirement_status(tc_statuses_for_req)
                         if priority_filter and req.priority != priority_filter:
                             continue
                         if q_lower:
@@ -366,6 +428,9 @@ def create_app(
                 filtered_reqs=filtered_reqs,
                 project_reqs=project_reqs,
                 sprint_req_ids=sprint_req_ids,
+                latest_runs=latest_runs,
+                test_statuses=test_statuses,
+                req_statuses=req_statuses,
                 show_archived=show_archived,
                 q=q,
                 priority_filter=priority_filter,
@@ -822,6 +887,54 @@ def create_app(
             db.commit()
             flash(f"{sprint.name} moved to {target.upper()}.")
         return redirect(url_for("home", _anchor=f"sprint-{sprint_id}"))
+
+    @flask_app.post("/tests/<int:test_id>/runs")
+    def start_test_run(test_id: int):
+        with Session(engine) as db:
+            tc = db.get(TestCase, test_id)
+            if tc is not None:
+                run = TestRun(
+                    test_case_id=tc.id,
+                    executed_by=session.get("user_email") or "qa-member",
+                    started_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                    status="not_run",
+                    notes=(request.form.get("notes") or "").strip(),
+                )
+                db.add(run)
+                db.flush()
+                for idx, step in enumerate(tc.steps, start=1):
+                    db.add(
+                        StepResult(
+                            test_run_id=run.id,
+                            test_step_id=step.id,
+                            step_order=idx,
+                            action=step.action,
+                            expected_result=step.expected_result,
+                            status="not_run",
+                        )
+                    )
+                db.commit()
+                flash(f"Started run #{run.id} for {tc.code}.")
+        return redirect(url_for("home", _anchor=f"tc-{test_id}"))
+
+    @flask_app.post("/step-results/<int:result_id>")
+    def update_step_result(result_id: int):
+        new_status = normalize_step_status(request.form.get("status"))
+        actual_result = (request.form.get("actual_result") or "").strip()
+        tc_id = None
+        with Session(engine) as db:
+            sr = db.get(StepResult, result_id)
+            if sr is not None:
+                sr.status = new_status
+                sr.actual_result = actual_result
+                run = sr.test_run
+                tc_id = run.test_case_id
+                run.status = derive_test_status([item.status for item in run.step_results])
+                db.commit()
+                flash(
+                    f"Step {sr.step_order} marked {new_status.upper()} — test is {run.status.upper()}."
+                )
+        return redirect(url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None))
 
     return flask_app
 
