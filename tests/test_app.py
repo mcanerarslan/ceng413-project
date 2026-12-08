@@ -370,3 +370,39 @@ def test_create_edit_delete_sprint_and_assign_requirements(client):
     deleted = client.post("/sprints/1/delete", follow_redirects=True)
     assert b"Sprint 1 - Core Auth" not in deleted.data
     assert b"User login" in deleted.data
+
+
+def test_remove_requirement_from_sprint_and_state_transitions(client):
+    client.post("/projects", data={"name": "Campus Portal"})
+    client.post("/projects/1/epics", data={"title": "Auth"})
+    client.post("/epics/1/requirements", data={"title": "User login"})
+    client.post("/projects/1/sprints", data={"name": "Sprint 1"})
+    client.post("/sprints/1/requirements", data={"requirement_id": "1"})
+
+    # Remove requirement from sprint without deleting the requirement itself
+    removed = client.post(
+        "/sprints/1/requirements/1/remove",
+        follow_redirects=True,
+    )
+    assert removed.status_code == 200
+    assert b"REQ-01 removed from Sprint 1" in removed.data
+    assert b"No requirements assigned to this sprint yet." in removed.data
+    assert b"User login" in removed.data
+
+    # Invalid skip transition (planned -> completed) is rejected with 400
+    invalid = client.post("/sprints/1/state", data={"state": "completed"})
+    assert invalid.status_code == 400
+
+    # Valid lifecycle: planned -> active -> completed -> archived
+    for expected in ("active", "completed", "archived"):
+        step = client.post(
+            "/sprints/1/state",
+            data={"state": expected},
+            follow_redirects=True,
+        )
+        assert step.status_code == 200
+        assert expected.upper().encode() in step.data
+
+    # Terminal archived state rejects further transitions
+    after_archive = client.post("/sprints/1/state", data={"state": "active"})
+    assert after_archive.status_code == 400

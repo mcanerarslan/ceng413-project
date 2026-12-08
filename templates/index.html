@@ -391,6 +391,22 @@
                   {% endif %}
                 </div>
                 <div class="actions">
+                  {% if sprint.state == 'planned' %}
+                    <form method="post" action="/sprints/{{ sprint.id }}/state">
+                      <input type="hidden" name="state" value="active" />
+                      <button class="primary" type="submit">Start Sprint</button>
+                    </form>
+                  {% elif sprint.state == 'active' %}
+                    <form method="post" action="/sprints/{{ sprint.id }}/state">
+                      <input type="hidden" name="state" value="completed" />
+                      <button class="primary" type="submit">Complete Sprint</button>
+                    </form>
+                  {% elif sprint.state == 'completed' %}
+                    <form method="post" action="/sprints/{{ sprint.id }}/state">
+                      <input type="hidden" name="state" value="archived" />
+                      <button type="submit">Archive Sprint</button>
+                    </form>
+                  {% endif %}
                   <details class="inline-edit">
                     <summary>Edit</summary>
                     <form method="post" action="/sprints/{{ sprint.id }}/edit" style="display:flex; flex-direction:column; gap:6px; min-width:260px;">
@@ -418,6 +434,9 @@
                         <strong>{{ link.requirement.title }}</strong>
                         <span class="badge {{ link.requirement.priority }}">{{ link.requirement.priority|upper }}</span>
                       </div>
+                      <form method="post" action="/sprints/{{ sprint.id }}/requirements/{{ link.requirement.id }}/remove">
+                        <button class="danger" type="submit">Remove</button>
+                      </form>
                     </div>
                   {% endfor %}
                 </div>
@@ -431,7 +450,7 @@
                   {% set _ = available_reqs.append(req_opt) %}
                 {% endif %}
               {% endfor %}
-              {% if available_reqs %}
+              {% if available_reqs and sprint.state != 'archived' %}
                 <form class="inline" method="post" action="/sprints/{{ sprint.id }}/requirements">
                   <select name="requirement_id" required style="flex:1;">
                     <option value="">Select requirement to add to sprint...</option>

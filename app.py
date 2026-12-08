@@ -35,6 +35,17 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, rela
 
 VALID_PRIORITIES = {"critical", "high", "medium", "low"}
 PUBLIC_ENDPOINTS = {"healthz", "readyz", "login", "logout"}
+SPRINT_TRANSITIONS: dict[str, set[str]] = {
+    "planned": {"active"},
+    "active": {"completed"},
+    "completed": {"archived"},
+    "archived": set(),
+}
+
+
+def can_transition_sprint(current_state: str, target_state: str) -> bool:
+    """Return True only when moving from current_state to target_state is valid."""
+    return target_state in SPRINT_TRANSITIONS.get(current_state, set())
 
 
 def get_database_url() -> str:
@@ -785,6 +796,40 @@ def create_app(
                         db.add(SprintRequirement(sprint_id=sprint.id, requirement_id=req.id))
                         db.commit()
                         flash(f"{req.code} added to {sprint.name}.")
+        return redirect(url_for("home", _anchor=f"sprint-{sprint_id}"))
+
+    @flask_app.post("/sprints/<int:sprint_id>/requirements/<int:req_id>/remove")
+    def remove_requirement_from_sprint(sprint_id: int, req_id: int):
+        with Session(engine) as db:
+            link = db.scalar(
+                select(SprintRequirement).where(
+                    SprintRequirement.sprint_id == sprint_id,
+                    SprintRequirement.requirement_id == req_id,
+                )
+            )
+            if link is not None:
+                req_code = link.requirement.code
+                sprint_name = link.sprint.name
+                db.delete(link)
+                db.commit()
+                flash(f"{req_code} removed from {sprint_name}.")
+        return redirect(url_for("home", _anchor=f"sprint-{sprint_id}"))
+
+    @flask_app.post("/sprints/<int:sprint_id>/state")
+    def transition_sprint_state(sprint_id: int):
+        target = (request.form.get("state") or "").strip().lower()
+        with Session(engine) as db:
+            sprint = db.get(Sprint, sprint_id)
+            if sprint is None:
+                return redirect(url_for("home"))
+            if not can_transition_sprint(sprint.state, target):
+                return (
+                    f"Invalid sprint state transition: {sprint.state} -> {target}",
+                    400,
+                )
+            sprint.state = target
+            db.commit()
+            flash(f"{sprint.name} moved to {target.upper()}.")
         return redirect(url_for("home", _anchor=f"sprint-{sprint_id}"))
 
     return flask_app
