@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — Requirements, Sprints &amp; Tests Tracker</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 24px; display: flex; min-height: 100vh; align-items: center; justify-content: center; box-sizing: border-box; }
+    .login-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 28px; width: 100%; max-width: 400px; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06); }
+    h1 { margin: 0 0 6px; font-size: 1.35rem; }
+    .sub { color: #64748b; margin: 0 0 20px; font-size: 0.9rem; }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    label { font-size: 0.85rem; font-weight: 600; color: #334155; }
+    input { border: 1px solid #cbd5e1; border-radius: 6px; padding: 9px 11px; font-family: inherit; font-size: 0.92rem; }
+    button { width: 100%; border: 1px solid #2563eb; background: #2563eb; color: #fff; border-radius: 6px; padding: 10px 14px; cursor: pointer; font-weight: 600; font-size: 0.94rem; margin-top: 6px; }
+    button:hover { background: #1d4ed8; }
+    .alert { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-radius: 6px; padding: 9px 12px; font-size: 0.86rem; margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+  <div class="login-card">
+    <h1>Team Sign In</h1>
+    <p class="sub">Requirements, Sprints &amp; Tests Tracker · CENG413 Group 34</p>
+
+    {% if error %}
+      <div class="alert">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" action="/login">
+      <div class="field">
+        <label for="email">Team Email</label>
+        <input id="email" name="email" type="email" required autofocus placeholder="name@example.com" />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required />
+      </div>
+      <button type="submit">Sign In</button>
+    </form>
+  </div>
+</body>
+</html>

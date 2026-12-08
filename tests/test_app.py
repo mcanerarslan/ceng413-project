@@ -8,7 +8,18 @@ from app import create_app
 
 @pytest.fixture()
 def client():
-    test_app = create_app("sqlite:///:memory:")
+    test_app = create_app("sqlite:///:memory:", app_users_raw="")
+    test_app.config["TESTING"] = True
+    yield test_app.test_client()
+    test_app.extensions["engine"].dispose()
+
+
+@pytest.fixture()
+def auth_client():
+    test_app = create_app(
+        "sqlite:///:memory:",
+        app_users_raw="alice@example.com:demo-pass-1:pm,bob@example.com:demo-pass-2:qa",
+    )
     test_app.config["TESTING"] = True
     yield test_app.test_client()
     test_app.extensions["engine"].dispose()
@@ -18,6 +29,40 @@ def test_health_and_ready_probes(client):
     assert client.get("/healthz").status_code == 200
     assert client.get("/readyz").status_code == 200
     assert client.get("/").status_code == 200
+
+
+def test_team_login_protects_app_but_keeps_probes_open(auth_client):
+    # Health probes MUST stay open (200) even when login is enabled
+    assert auth_client.get("/healthz").status_code == 200
+    assert auth_client.get("/readyz").status_code == 200
+
+    # Anonymous user is redirected to /login
+    anon = auth_client.get("/")
+    assert anon.status_code == 302
+    assert "/login" in anon.headers["Location"]
+
+    # Wrong password returns 401 on /login
+    bad = auth_client.post(
+        "/login",
+        data={"email": "alice@example.com", "password": "wrong"},
+    )
+    assert bad.status_code == 401
+    assert b"Invalid email or password" in bad.data
+
+    # Valid team member signs in and reaches home page
+    ok = auth_client.post(
+        "/login",
+        data={"email": "alice@example.com", "password": "demo-pass-1"},
+        follow_redirects=True,
+    )
+    assert ok.status_code == 200
+    assert b"alice@example.com" in ok.data
+
+    # Signing out clears session and redirects back to /login
+    out = auth_client.post("/logout", follow_redirects=False)
+    assert out.status_code == 302
+    assert "/login" in out.headers["Location"]
+    assert auth_client.get("/").status_code == 302
 
 
 def test_fr01_create_project(client):

@@ -37,8 +37,20 @@
 </head>
 <body>
   <div class="wrap">
-    <h1>Requirements, Sprints &amp; Tests Tracker</h1>
-    <p class="sub">CENG413 · Group 34 · VibeHub Ready Service</p>
+    <div class="row-between" style="margin-bottom: 16px;">
+      <div>
+        <h1>Requirements, Sprints &amp; Tests Tracker</h1>
+        <p class="sub" style="margin-bottom:0;">CENG413 · Group 34 · VibeHub Ready Service</p>
+      </div>
+      {% if auth_enabled and current_user %}
+        <div class="actions">
+          <span class="muted">{{ current_user }} ({{ current_role|upper }})</span>
+          <form method="post" action="/logout">
+            <button type="submit">Sign Out</button>
+          </form>
+        </div>
+      {% endif %}
+    </div>
 
     <div class="card">
       <div class="row-between">

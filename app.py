@@ -1,10 +1,12 @@
 """Requirements, Sprints & Tests Tracker — CENG413 Group 34."""
 from __future__ import annotations
 
+import hmac
 import os
+import secrets
 from typing import Optional
 
-from flask import Flask, jsonify, redirect, render_template, request, url_for
+from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy import (
     Boolean,
     ForeignKey,
@@ -19,6 +21,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
 VALID_PRIORITIES = {"critical", "high", "medium", "low"}
+PUBLIC_ENDPOINTS = {"healthz", "readyz", "login", "logout"}
 
 
 def get_database_url() -> str:
@@ -31,6 +34,26 @@ def get_database_url() -> str:
     if raw.startswith("postgresql://"):
         return "postgresql+psycopg://" + raw[len("postgresql://") :]
     return raw
+
+
+def parse_team_users(raw: Optional[str]) -> dict[str, tuple[str, str]]:
+    """Parse APP_USERS env var ('email:password:role,email2:password2:role2').
+
+    Returns a mapping of lowercase email -> (password, role).
+    When empty or unset, login enforcement is disabled for frictionless local dev.
+    """
+    users: dict[str, tuple[str, str]] = {}
+    if not raw:
+        return users
+    for entry in raw.split(","):
+        parts = [p.strip() for p in entry.split(":")]
+        if len(parts) < 2 or not parts[0] or not parts[1]:
+            continue
+        email = parts[0].lower()
+        password = parts[1]
+        role = parts[2].lower() if len(parts) >= 3 and parts[2] else "member"
+        users[email] = (password, role)
+    return users
 
 
 def normalize_priority(value: str | None) -> str:
@@ -70,14 +93,26 @@ class Epic(Base):
     project: Mapped[Project] = relationship(back_populates="epics")
 
 
-def create_app(database_url: Optional[str] = None) -> Flask:
+def create_app(
+    database_url: Optional[str] = None,
+    app_users_raw: Optional[str] = None,
+) -> Flask:
     flask_app = Flask(__name__)
+    flask_app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+    flask_app.config["SESSION_COOKIE_HTTPONLY"] = True
+    flask_app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+    raw_users = os.environ.get("APP_USERS", "") if app_users_raw is None else app_users_raw
+    team_users = parse_team_users(raw_users)
+    auth_enabled = bool(team_users)
+
     db_url = database_url or get_database_url()
     connect_args = {"check_same_thread": False} if db_url.startswith("sqlite") else {}
     engine = create_engine(db_url, pool_pre_ping=True, connect_args=connect_args)
     Base.metadata.create_all(engine)
     flask_app.extensions["engine"] = engine
 
+    # Health probes MUST stay registered before auth checks and always return 200
     @flask_app.get("/healthz")
     def healthz():
         return jsonify(status="ok"), 200
@@ -91,6 +126,39 @@ def create_app(database_url: Optional[str] = None) -> Flask:
         except SQLAlchemyError:
             return jsonify(status="not_ready"), 503
 
+    @flask_app.before_request
+    def require_team_login():
+        if not auth_enabled:
+            return None
+        if request.endpoint in PUBLIC_ENDPOINTS:
+            return None
+        if not session.get("user_email"):
+            return redirect(url_for("login"))
+        return None
+
+    @flask_app.route("/login", methods=["GET", "POST"])
+    def login():
+        if not auth_enabled or session.get("user_email"):
+            return redirect(url_for("home"))
+
+        error = None
+        if request.method == "POST":
+            email = (request.form.get("email") or "").strip().lower()
+            password = request.form.get("password") or ""
+            record = team_users.get(email)
+            if record is not None and hmac.compare_digest(record[0], password):
+                session["user_email"] = email
+                session["user_role"] = record[1]
+                return redirect(url_for("home"))
+            error = "Invalid email or password."
+
+        return render_template("login.html", error=error), (401 if error else 200)
+
+    @flask_app.post("/logout")
+    def logout():
+        session.clear()
+        return redirect(url_for("login") if auth_enabled else url_for("home"))
+
     @flask_app.get("/")
     def home():
         show_archived = request.args.get("show_archived", "0") == "1"
@@ -101,7 +169,14 @@ def create_app(database_url: Optional[str] = None) -> Flask:
             projects = list(db.scalars(stmt).all())
             for p in projects:
                 _ = list(p.epics)
-            return render_template("index.html", projects=projects, show_archived=show_archived)
+            return render_template(
+                "index.html",
+                projects=projects,
+                show_archived=show_archived,
+                auth_enabled=auth_enabled,
+                current_user=session.get("user_email"),
+                current_role=session.get("user_role"),
+            )
 
     # FR-01: Create Project
     @flask_app.post("/projects")
