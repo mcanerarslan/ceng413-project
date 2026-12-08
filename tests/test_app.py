@@ -133,3 +133,23 @@ def test_fr04_prioritized_epics(client):
     # Delete epic
     client.post("/epics/2/delete")
     assert b"Billing Core" not in client.get("/").data
+
+
+def test_create_requirement_under_epic(client):
+    client.post("/projects", data={"name": "Campus Portal"})
+    client.post("/projects/1/epics", data={"title": "Auth", "priority": "high"})
+
+    resp = client.post(
+        "/epics/1/requirements",
+        data={
+            "title": "Reset forgotten password",
+            "description": "Email reset link flow",
+            "acceptance_criteria": "- Reset token expires in 15 minutes",
+            "priority": "critical",
+        },
+        follow_redirects=True,
+    )
+    assert resp.status_code == 200
+    assert b"REQ-01" in resp.data
+    assert b"Reset forgotten password" in resp.data
+    assert b"Reset token expires in 15 minutes" in resp.data

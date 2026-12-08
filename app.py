@@ -91,6 +91,25 @@ class Epic(Base):
     priority_rank: Mapped[int] = mapped_column(Integer, default=1)
 
     project: Mapped[Project] = relationship(back_populates="epics")
+    requirements: Mapped[list[Requirement]] = relationship(
+        back_populates="epic",
+        cascade="all, delete-orphan",
+        order_by="Requirement.id",
+    )
+
+
+class Requirement(Base):
+    __tablename__ = "requirements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    epic_id: Mapped[int] = mapped_column(ForeignKey("epics.id", ondelete="CASCADE"))
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(String(220), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    acceptance_criteria: Mapped[str] = mapped_column(Text, default="")
+    priority: Mapped[str] = mapped_column(String(20), default="medium")
+
+    epic: Mapped[Epic] = relationship(back_populates="requirements")
 
 
 def create_app(
@@ -168,7 +187,8 @@ def create_app(
                 stmt = stmt.where(Project.archived.is_(False))
             projects = list(db.scalars(stmt).all())
             for p in projects:
-                _ = list(p.epics)
+                for ep in p.epics:
+                    _ = list(ep.requirements)
             return render_template(
                 "index.html",
                 projects=projects,
@@ -264,6 +284,38 @@ def create_app(
             if epic is not None:
                 db.delete(epic)
                 db.commit()
+        return redirect(url_for("home"))
+
+    @flask_app.post("/epics/<int:epic_id>/requirements")
+    def create_requirement(epic_id: int):
+        title = (request.form.get("title") or "").strip()
+        if title:
+            with Session(engine) as db:
+                epic = db.get(Epic, epic_id)
+                if epic is not None:
+                    code = (request.form.get("code") or "").strip().upper()
+                    if not code:
+                        total = len(
+                            db.scalars(
+                                select(Requirement.id)
+                                .join(Epic, Requirement.epic_id == Epic.id)
+                                .where(Epic.project_id == epic.project_id)
+                            ).all()
+                        )
+                        code = f"REQ-{total + 1:02d}"
+                    db.add(
+                        Requirement(
+                            epic_id=epic.id,
+                            code=code[:32],
+                            title=title,
+                            description=(request.form.get("description") or "").strip(),
+                            acceptance_criteria=(
+                                request.form.get("acceptance_criteria") or ""
+                            ).strip(),
+                            priority=normalize_priority(request.form.get("priority")),
+                        )
+                    )
+                    db.commit()
         return redirect(url_for("home"))
 
     return flask_app
