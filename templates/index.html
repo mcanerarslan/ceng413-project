@@ -87,6 +87,57 @@
             </form>
           </div>
         </div>
+
+        <details>
+          <summary>+ Add prioritized epic</summary>
+          <form class="inline" method="post" action="/projects/{{ project.id }}/epics">
+            <input name="title" placeholder="Epic title (e.g., User Authentication)" required style="flex:1;" />
+            <select name="priority">
+              <option value="critical">Critical</option>
+              <option value="high" selected>High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+            <input name="priority_rank" type="number" min="1" placeholder="Rank" style="width:80px;" />
+            <input name="description" placeholder="Description (optional)" style="flex:1;" />
+            <button class="primary" type="submit">Add Epic</button>
+          </form>
+        </details>
+
+        {% for epic in project.epics %}
+          <div class="epic {{ epic.priority }}">
+            <div class="row-between">
+              <div>
+                <strong>#{{ epic.priority_rank }} · {{ epic.title }}</strong>
+                <span class="badge {{ epic.priority }}">{{ epic.priority|upper }}</span>
+                {% if epic.description %}
+                  <div class="muted" style="margin-top:4px;">{{ epic.description }}</div>
+                {% endif %}
+              </div>
+              <div class="actions">
+                <details class="inline-edit">
+                  <summary>Edit</summary>
+                  <form class="inline" method="post" action="/epics/{{ epic.id }}/edit">
+                    <input name="title" value="{{ epic.title }}" required />
+                    <select name="priority">
+                      {% for p in ['critical', 'high', 'medium', 'low'] %}
+                        <option value="{{ p }}" {% if epic.priority == p %}selected{% endif %}>{{ p|capitalize }}</option>
+                      {% endfor %}
+                    </select>
+                    <input name="priority_rank" type="number" min="1" value="{{ epic.priority_rank }}" style="width:70px;" />
+                    <input name="description" value="{{ epic.description }}" placeholder="Description" />
+                    <button class="primary" type="submit">Save</button>
+                  </form>
+                </details>
+                <form method="post" action="/epics/{{ epic.id }}/delete" onsubmit="return confirm('Delete this epic?');">
+                  <button class="danger" type="submit">Delete</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        {% else %}
+          <p class="muted" style="margin:10px 0 0;">No epics yet.</p>
+        {% endfor %}
       </div>
     {% else %}
       <p class="muted">No projects yet. Create your first project above.</p>

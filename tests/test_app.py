@@ -60,3 +60,31 @@ def test_fr03_archive_and_restore_project(client):
     # Restoring brings it back to active list
     client.post("/projects/1/archive")
     assert b"Legacy App" in client.get("/").data
+
+
+def test_fr04_prioritized_epics(client):
+    client.post("/projects", data={"name": "Campus Portal"})
+
+    # Add two epics out of rank order and confirm #1 appears before #2
+    client.post(
+        "/projects/1/epics",
+        data={"title": "Reporting", "priority": "low", "priority_rank": "2"},
+    )
+    client.post(
+        "/projects/1/epics",
+        data={"title": "Billing Core", "priority": "critical", "priority_rank": "1"},
+    )
+    page = client.get("/").data
+    assert b"#1" in page and b"Billing Core" in page
+    assert page.index(b"Billing Core") < page.index(b"Reporting")
+
+    # Edit epic priority and rank
+    client.post(
+        "/epics/1/edit",
+        data={"title": "Analytics & Reports", "priority": "high", "priority_rank": "1"},
+    )
+    assert b"Analytics &amp; Reports" in client.get("/").data
+
+    # Delete epic
+    client.post("/epics/2/delete")
+    assert b"Billing Core" not in client.get("/").data

@@ -5,9 +5,20 @@ import os
 from typing import Optional
 
 from flask import Flask, jsonify, redirect, render_template, request, url_for
-from sqlalchemy import Boolean, Integer, String, Text, create_engine, select, text
+from sqlalchemy import (
+    Boolean,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    create_engine,
+    select,
+    text,
+)
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+
+VALID_PRIORITIES = {"critical", "high", "medium", "low"}
 
 
 def get_database_url() -> str:
@@ -22,6 +33,11 @@ def get_database_url() -> str:
     return raw
 
 
+def normalize_priority(value: str | None) -> str:
+    cleaned = (value or "medium").strip().lower()
+    return cleaned if cleaned in VALID_PRIORITIES else "medium"
+
+
 class Base(DeclarativeBase):
     pass
 
@@ -33,6 +49,25 @@ class Project(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="")
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    epics: Mapped[list[Epic]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+        order_by="Epic.priority_rank, Epic.id",
+    )
+
+
+class Epic(Base):
+    __tablename__ = "epics"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    priority: Mapped[str] = mapped_column(String(20), default="medium")
+    priority_rank: Mapped[int] = mapped_column(Integer, default=1)
+
+    project: Mapped[Project] = relationship(back_populates="epics")
 
 
 def create_app(database_url: Optional[str] = None) -> Flask:
@@ -64,6 +99,8 @@ def create_app(database_url: Optional[str] = None) -> Flask:
             if not show_archived:
                 stmt = stmt.where(Project.archived.is_(False))
             projects = list(db.scalars(stmt).all())
+            for p in projects:
+                _ = list(p.epics)
             return render_template("index.html", projects=projects, show_archived=show_archived)
 
     # FR-01: Create Project
@@ -101,6 +138,58 @@ def create_app(database_url: Optional[str] = None) -> Flask:
                 db.commit()
         show_archived = request.form.get("show_archived", "0")
         return redirect(url_for("home", show_archived=show_archived))
+
+    # FR-04: Prioritized Epics (Create / Edit / Delete)
+    @flask_app.post("/projects/<int:project_id>/epics")
+    def create_epic(project_id: int):
+        title = (request.form.get("title") or "").strip()
+        description = (request.form.get("description") or "").strip()
+        priority = normalize_priority(request.form.get("priority"))
+        if title:
+            with Session(engine) as db:
+                project = db.get(Project, project_id)
+                if project is not None:
+                    raw_rank = (request.form.get("priority_rank") or "").strip()
+                    try:
+                        rank = int(raw_rank) if raw_rank else len(project.epics) + 1
+                    except ValueError:
+                        rank = len(project.epics) + 1
+                    db.add(
+                        Epic(
+                            project_id=project_id,
+                            title=title,
+                            description=description,
+                            priority=priority,
+                            priority_rank=rank,
+                        )
+                    )
+                    db.commit()
+        return redirect(url_for("home"))
+
+    @flask_app.post("/epics/<int:epic_id>/edit")
+    def edit_epic(epic_id: int):
+        title = (request.form.get("title") or "").strip()
+        if title:
+            with Session(engine) as db:
+                epic = db.get(Epic, epic_id)
+                if epic is not None:
+                    epic.title = title
+                    epic.description = (request.form.get("description") or "").strip()
+                    epic.priority = normalize_priority(request.form.get("priority"))
+                    raw_rank = (request.form.get("priority_rank") or "").strip()
+                    if raw_rank.isdigit():
+                        epic.priority_rank = int(raw_rank)
+                    db.commit()
+        return redirect(url_for("home"))
+
+    @flask_app.post("/epics/<int:epic_id>/delete")
+    def delete_epic(epic_id: int):
+        with Session(engine) as db:
+            epic = db.get(Epic, epic_id)
+            if epic is not None:
+                db.delete(epic)
+                db.commit()
+        return redirect(url_for("home"))
 
     return flask_app
 
