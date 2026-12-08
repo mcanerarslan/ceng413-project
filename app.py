@@ -181,18 +181,45 @@ def create_app(
     @flask_app.get("/")
     def home():
         show_archived = request.args.get("show_archived", "0") == "1"
+        q = (request.args.get("q") or "").strip()
+        priority_filter = (request.args.get("priority") or "").strip().lower()
+        epic_filter_raw = (request.args.get("epic_id") or "").strip()
+        epic_filter = int(epic_filter_raw) if epic_filter_raw.isdigit() else None
+        q_lower = q.lower()
+
         with Session(engine) as db:
             stmt = select(Project).order_by(Project.archived, Project.id)
             if not show_archived:
                 stmt = stmt.where(Project.archived.is_(False))
             projects = list(db.scalars(stmt).all())
+            all_epics: list[Epic] = []
+            filtered_reqs: dict[int, list[Requirement]] = {}
+
             for p in projects:
                 for ep in p.epics:
-                    _ = list(ep.requirements)
+                    all_epics.append(ep)
+                    reqs = []
+                    for req in ep.requirements:
+                        if priority_filter and req.priority != priority_filter:
+                            continue
+                        if q_lower:
+                            haystack = (
+                                f"{req.code} {req.title} {req.description} {req.acceptance_criteria}"
+                            ).lower()
+                            if q_lower not in haystack:
+                                continue
+                        reqs.append(req)
+                    filtered_reqs[ep.id] = reqs
+
             return render_template(
                 "index.html",
                 projects=projects,
+                all_epics=all_epics,
+                filtered_reqs=filtered_reqs,
                 show_archived=show_archived,
+                q=q,
+                priority_filter=priority_filter,
+                epic_filter=epic_filter,
                 auth_enabled=auth_enabled,
                 current_user=session.get("user_email"),
                 current_role=session.get("user_role"),

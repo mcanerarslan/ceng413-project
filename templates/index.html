@@ -73,6 +73,33 @@
       </form>
     </div>
 
+    {% if all_epics %}
+      <div class="card">
+        <form class="inline" method="get" action="/" style="margin-top:0;">
+          {% if show_archived %}
+            <input type="hidden" name="show_archived" value="1" />
+          {% endif %}
+          <input name="q" value="{{ q }}" placeholder="Filter requirements by code, title, criteria..." style="flex:1;" />
+          <select name="epic_id">
+            <option value="">All Epics</option>
+            {% for ep_opt in all_epics %}
+              <option value="{{ ep_opt.id }}" {% if epic_filter == ep_opt.id %}selected{% endif %}>{{ ep_opt.title }}</option>
+            {% endfor %}
+          </select>
+          <select name="priority">
+            <option value="">All Priorities</option>
+            {% for p in ['critical', 'high', 'medium', 'low'] %}
+              <option value="{{ p }}" {% if priority_filter == p %}selected{% endif %}>{{ p|capitalize }}</option>
+            {% endfor %}
+          </select>
+          <button class="primary" type="submit">Filter</button>
+          {% if q or priority_filter or epic_filter %}
+            <a href="/{% if show_archived %}?show_archived=1{% endif %}" style="align-self:center; font-size:0.86rem; color:#2563eb; text-decoration:none; font-weight:600;">Reset</a>
+          {% endif %}
+        </form>
+      </div>
+    {% endif %}
+
     {% for project in projects %}
       <div class="card">
         <div class="row-between">
@@ -120,6 +147,7 @@
         </details>
 
         {% for epic in project.epics %}
+          {% if not epic_filter or epic.id == epic_filter %}
           <div class="epic {{ epic.priority }}">
             <div class="row-between">
               <div>
@@ -169,7 +197,7 @@
               </form>
             </details>
 
-            {% for req in epic.requirements %}
+            {% for req in filtered_reqs[epic.id] %}
               <div class="req">
                 <div class="row-between">
                   <div>
@@ -217,6 +245,7 @@
               </div>
             {% endfor %}
           </div>
+          {% endif %}
         {% else %}
           <p class="muted" style="margin:10px 0 0;">No epics yet.</p>
         {% endfor %}

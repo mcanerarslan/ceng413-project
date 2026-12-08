@@ -180,3 +180,29 @@ def test_edit_and_delete_requirement(client):
 
     deleted = client.post("/requirements/1/delete", follow_redirects=True)
     assert b"Enforce strong passwords" not in deleted.data
+
+
+def test_filter_requirements_by_epic_priority_and_query(client):
+    client.post("/projects", data={"name": "Campus Portal"})
+    client.post("/projects/1/epics", data={"title": "Auth", "priority": "high"})
+    client.post("/projects/1/epics", data={"title": "Grades", "priority": "medium"})
+    client.post(
+        "/epics/1/requirements",
+        data={"code": "AUTH-01", "title": "Two-factor login", "priority": "critical"},
+    )
+    client.post(
+        "/epics/2/requirements",
+        data={"code": "GRD-01", "title": "Export transcript PDF", "priority": "low"},
+    )
+
+    by_query = client.get("/?q=transcript").data
+    assert b"Export transcript PDF" in by_query
+    assert b"Two-factor login" not in by_query
+
+    by_priority = client.get("/?priority=critical").data
+    assert b"Two-factor login" in by_priority
+    assert b"Export transcript PDF" not in by_priority
+
+    by_epic = client.get("/?epic_id=1").data
+    assert b"Two-factor login" in by_epic
+    assert b"Export transcript PDF" not in by_epic
