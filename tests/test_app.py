@@ -29,3 +29,16 @@ def test_fr01_create_project(client):
     assert resp.status_code == 200
     assert b"Campus Portal" in resp.data
     assert b"Student management app" in resp.data
+
+
+def test_fr02_edit_project(client):
+    client.post("/projects", data={"name": "Old Name", "description": "Old desc"})
+    resp = client.post(
+        "/projects/1/edit",
+        data={"name": "Updated Portal", "description": "New desc"},
+        follow_redirects=True,
+    )
+    assert resp.status_code == 200
+    assert b"Updated Portal" in resp.data
+    assert b"New desc" in resp.data
+    assert b"Old Name" not in resp.data

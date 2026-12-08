@@ -72,6 +72,20 @@ def create_app(database_url: Optional[str] = None) -> Flask:
                 db.commit()
         return redirect(url_for("home"))
 
+    # FR-02: Edit Project
+    @flask_app.post("/projects/<int:project_id>/edit")
+    def edit_project(project_id: int):
+        name = (request.form.get("name") or "").strip()
+        description = (request.form.get("description") or "").strip()
+        if name:
+            with Session(engine) as db:
+                project = db.get(Project, project_id)
+                if project is not None:
+                    project.name = name
+                    project.description = description
+                    db.commit()
+        return redirect(url_for("home"))
+
     return flask_app
 
 
