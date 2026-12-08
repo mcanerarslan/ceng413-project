@@ -45,7 +45,7 @@ def test_derive_requirement_status_waiting_when_empty_or_unrun():
     assert derive_requirement_status(["passed", "not_run"]) == "waiting_for_tests"
 
 
-def test_derive_sprint_summary_counts_and_pass_rate():
+def test_derive_sprint_summary_counts_and_verification_rate():
     summary = derive_sprint_summary(
         ["verified", "verified", "failed", "waiting_for_tests"]
     )
@@ -54,14 +54,14 @@ def test_derive_sprint_summary_counts_and_pass_rate():
         "verified": 2,
         "failed": 1,
         "waiting_for_tests": 1,
-        "pass_rate": 50,
+        "verification_rate": 50,
     }
     assert derive_sprint_summary([]) == {
         "total": 0,
         "verified": 0,
         "failed": 0,
         "waiting_for_tests": 0,
-        "pass_rate": 0,
+        "verification_rate": 0,
     }
 
 

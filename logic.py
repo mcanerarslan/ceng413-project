@@ -65,7 +65,7 @@ def derive_sprint_summary(requirement_statuses: Sequence[str]) -> dict[str, int]
         "verified": 0,
         "failed": 0,
         "waiting_for_tests": 0,
-        "pass_rate": 0,
+        "verification_rate": 0,
     }
     for raw in requirement_statuses:
         status = (raw or "waiting_for_tests").strip().lower()
@@ -78,5 +78,5 @@ def derive_sprint_summary(requirement_statuses: Sequence[str]) -> dict[str, int]
             counts["waiting_for_tests"] += 1
 
     if counts["total"] > 0:
-        counts["pass_rate"] = round((counts["verified"] / counts["total"]) * 100)
+        counts["verification_rate"] = round((counts["verified"] / counts["total"]) * 100)
     return counts
