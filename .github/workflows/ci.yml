@@ -27,7 +27,7 @@ jobs:
           pip install pytest pytest-cov ruff bandit pip-audit
 
       - name: Lint with ruff
-        run: ruff check --ignore E501,UP045 .
+        run: ruff check --target-version py39 --ignore E501,UP045 .
 
       - name: Run unit & integration tests with coverage
         run: PYTHONPATH=. pytest -v --cov=app --cov=logic --cov-report=term-missing
