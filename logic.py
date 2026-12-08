@@ -4,6 +4,27 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 VALID_STEP_STATUSES = {"passed", "failed", "not_run"}
+VALID_ROLES = {"pm", "ba", "qa"}
+
+ROLE_PERMISSIONS: dict[str, set[str]] = {
+    "pm": {
+        "manage_projects",
+        "manage_epics",
+        "manage_requirements",
+        "manage_tests",
+        "manage_sprints",
+        "run_tests",
+        "manage_demo",
+    },
+    "ba": {
+        "manage_epics",
+        "manage_requirements",
+    },
+    "qa": {
+        "manage_tests",
+        "run_tests",
+    },
+}
 
 SPRINT_TRANSITIONS: dict[str, set[str]] = {
     "planned": {"active"},
@@ -11,6 +32,19 @@ SPRINT_TRANSITIONS: dict[str, set[str]] = {
     "completed": {"archived"},
     "archived": set(),
 }
+
+
+def normalize_role(role: str | None) -> str:
+    """Normalize role name to pm, ba, or qa ('admin' and 'member' map to 'pm')."""
+    cleaned = (role or "qa").strip().lower()
+    if cleaned in {"member", "admin"}:
+        return "pm"
+    return cleaned if cleaned in VALID_ROLES else "qa"
+
+
+def can_perform(role: str | None, permission: str) -> bool:
+    """Return True if the given role is allowed to perform the specified permission."""
+    return permission in ROLE_PERMISSIONS.get(normalize_role(role), set())
 
 
 def can_transition_sprint(current_state: str, target_state: str) -> bool:

@@ -4,8 +4,10 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import platform
 import re
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -34,10 +36,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
 from logic import (
+    VALID_ROLES,
+    can_perform,
     can_transition_sprint,
     derive_requirement_status,
     derive_sprint_summary,
     derive_test_status,
+    normalize_role,
     normalize_step_status,
 )
 
@@ -57,23 +62,31 @@ def get_database_url() -> str:
     return raw
 
 
-def parse_team_users(raw: Optional[str]) -> dict[str, tuple[str, str]]:
+def parse_team_users(raw: Optional[str]) -> dict[str, tuple[str, str, bool]]:
     """Parse APP_USERS env var ('email:password:role,email2:password2:role2').
 
-    Returns a mapping of lowercase email -> (password, role).
-    When empty or unset, login enforcement is disabled for frictionless local dev.
+    Returns a mapping of lowercase email -> (password, role, can_switch_role).
+    Using ':admin' grants role-switching privilege while starting in the 'pm' role.
+    When empty or unset, login enforcement is disabled for local development.
     """
-    users: dict[str, tuple[str, str]] = {}
+    users: dict[str, tuple[str, str, bool]] = {}
     if not raw:
         return users
+    switch_list = {
+        item.strip().lower()
+        for item in os.environ.get("ROLE_SWITCH_USERS", "").split(",")
+        if item.strip()
+    }
     for entry in raw.split(","):
         parts = [p.strip() for p in entry.split(":")]
         if len(parts) < 2 or not parts[0] or not parts[1]:
             continue
         email = parts[0].lower()
         password = parts[1]
-        role = parts[2].lower() if len(parts) >= 3 and parts[2] else "member"
-        users[email] = (password, role)
+        raw_role = parts[2].lower() if len(parts) >= 3 and parts[2] else "pm"
+        can_switch = raw_role == "admin" or email in switch_list
+        role = normalize_role(raw_role)
+        users[email] = (password, role, can_switch)
     return users
 
 
@@ -350,6 +363,48 @@ def create_app(
             return redirect(url_for("login"))
         return None
 
+    def user_can_switch_role() -> bool:
+        if not auth_enabled:
+            return True
+        return bool(session.get("can_switch_role", False))
+
+    def get_base_role() -> str:
+        if not auth_enabled:
+            return "pm"
+        return normalize_role(session.get("user_role"))
+
+    def get_effective_role() -> str:
+        if user_can_switch_role():
+            override = session.get("active_role")
+            if override in VALID_ROLES:
+                return override
+        return get_base_role()
+
+    def current_permissions() -> dict[str, bool]:
+        role = get_effective_role()
+        return {
+            "manage_projects": can_perform(role, "manage_projects"),
+            "manage_epics": can_perform(role, "manage_epics"),
+            "manage_requirements": can_perform(role, "manage_requirements"),
+            "manage_tests": can_perform(role, "manage_tests"),
+            "manage_sprints": can_perform(role, "manage_sprints"),
+            "run_tests": can_perform(role, "run_tests"),
+            "manage_demo": can_perform(role, "manage_demo"),
+        }
+
+    def require_permission(permission: str):
+        role = get_effective_role()
+        if not can_perform(role, permission):
+            return (
+                jsonify(
+                    error="Forbidden",
+                    required_permission=permission,
+                    current_role=role,
+                ),
+                403,
+            )
+        return None
+
     @flask_app.route("/login", methods=["GET", "POST"])
     def login():
         if not auth_enabled or session.get("user_email"):
@@ -364,6 +419,8 @@ def create_app(
                 session.permanent = True
                 session["user_email"] = email
                 session["user_role"] = record[1]
+                session["can_switch_role"] = record[2]
+                session.pop("active_role", None)
                 return redirect(url_for("home"))
             error = "Invalid email or password."
 
@@ -373,6 +430,20 @@ def create_app(
     def logout():
         session.clear()
         return redirect(url_for("login") if auth_enabled else url_for("home"))
+
+    @flask_app.post("/session/role")
+    def switch_session_role():
+        if not user_can_switch_role():
+            return (
+                jsonify(error="Forbidden", message="Role switching is restricted to authorized users."),
+                403,
+            )
+        target = (request.form.get("role") or "").strip().lower()
+        if target not in VALID_ROLES:
+            return jsonify(error="Invalid role"), 400
+        session["active_role"] = target
+        flash(f"Active role switched to {target.upper()}.")
+        return redirect(safe_redirect_target(request.form.get("next"), url_for("home")))
 
     @flask_app.get("/")
     def home():
@@ -443,6 +514,37 @@ def create_app(
                     sprint_req_ids[sp.id] = ids
                     sprint_summaries[sp.id] = derive_sprint_summary(sp_req_statuses)
 
+            featured_sprint: Optional[Sprint] = None
+            for p in projects:
+                for sp in p.sprints:
+                    if sp.state == "active":
+                        featured_sprint = sp
+                        break
+                    if featured_sprint is None and sp.state != "archived":
+                        featured_sprint = sp
+                if featured_sprint is not None and featured_sprint.state == "active":
+                    break
+
+            workspace_stats = {
+                "projects": len(projects),
+                "requirements": len(req_statuses),
+                "verified": sum(1 for s in req_statuses.values() if s == "verified"),
+                "failed": sum(1 for s in req_statuses.values() if s == "failed"),
+            }
+
+            t0 = time.perf_counter()
+            db.execute(text("SELECT 1"))
+            db_latency_ms = max(1, round((time.perf_counter() - t0) * 1000))
+            uid = os.geteuid() if hasattr(os, "geteuid") else None
+            runtime_info = {
+                "db_engine": "PostgreSQL" if engine.dialect.name == "postgresql" else "SQLite",
+                "db_latency_ms": db_latency_ms,
+                "uid_label": f"UID {uid}" if uid == 65532 else "Local",
+                "is_non_root": uid != 0 if uid is not None else True,
+                "python_version": platform.python_version(),
+                "auth_label": "Active" if auth_enabled else "Local",
+            }
+
             return render_template(
                 "index.html",
                 projects=projects,
@@ -451,6 +553,9 @@ def create_app(
                 project_reqs=project_reqs,
                 sprint_req_ids=sprint_req_ids,
                 sprint_summaries=sprint_summaries,
+                workspace_stats=workspace_stats,
+                featured_sprint=featured_sprint,
+                runtime_info=runtime_info,
                 latest_runs=latest_runs,
                 test_statuses=test_statuses,
                 req_statuses=req_statuses,
@@ -459,13 +564,18 @@ def create_app(
                 priority_filter=priority_filter,
                 epic_filter=epic_filter,
                 auth_enabled=auth_enabled,
-                current_user=session.get("user_email"),
-                current_role=session.get("user_role"),
+                current_user=session.get("user_email") or "local@okan.edu.tr",
+                current_role=get_effective_role(),
+                can_switch_role=user_can_switch_role(),
+                perms=current_permissions(),
             )
 
     # FR-01: Create Project
     @flask_app.post("/projects")
     def create_project():
+        denied = require_permission("manage_projects")
+        if denied:
+            return denied
         name = (request.form.get("name") or "").strip()
         description = (request.form.get("description") or "").strip()
         if name:
@@ -481,6 +591,9 @@ def create_app(
     # FR-02: Edit Project
     @flask_app.post("/projects/<int:project_id>/edit")
     def edit_project(project_id: int):
+        denied = require_permission("manage_projects")
+        if denied:
+            return denied
         name = (request.form.get("name") or "").strip()
         description = (request.form.get("description") or "").strip()
         if name:
@@ -490,22 +603,44 @@ def create_app(
                     project.name = name
                     project.description = description
                     db.commit()
+                    flash("Project updated.")
         return redirect(url_for("home", _anchor=f"project-{project_id}"))
 
     # FR-03: Archive / Restore Project
     @flask_app.post("/projects/<int:project_id>/archive")
     def archive_project(project_id: int):
+        denied = require_permission("manage_projects")
+        if denied:
+            return denied
         with Session(engine) as db:
             project = db.get(Project, project_id)
             if project is not None:
                 project.archived = not project.archived
                 db.commit()
+                flash("Project archived." if project.archived else "Project restored.")
+        show_archived = request.form.get("show_archived", "0")
+        return redirect(url_for("home", show_archived=show_archived))
+
+    @flask_app.post("/projects/<int:project_id>/delete")
+    def delete_project(project_id: int):
+        denied = require_permission("manage_projects")
+        if denied:
+            return denied
+        with Session(engine) as db:
+            project = db.get(Project, project_id)
+            if project is not None:
+                db.delete(project)
+                db.commit()
+                flash("Project deleted.")
         show_archived = request.form.get("show_archived", "0")
         return redirect(url_for("home", show_archived=show_archived))
 
     # FR-04: Prioritized Epics (Create / Edit / Delete)
     @flask_app.post("/projects/<int:project_id>/epics")
     def create_epic(project_id: int):
+        denied = require_permission("manage_epics")
+        if denied:
+            return denied
         title = (request.form.get("title") or "").strip()
         description = (request.form.get("description") or "").strip()
         priority = normalize_priority(request.form.get("priority"))
@@ -527,11 +662,15 @@ def create_app(
                     )
                     db.add(epic)
                     db.commit()
+                    flash("Epic created.")
                     return redirect(url_for("home", _anchor=f"epic-{epic.id}"))
         return redirect(url_for("home"))
 
     @flask_app.post("/epics/<int:epic_id>/edit")
     def edit_epic(epic_id: int):
+        denied = require_permission("manage_epics")
+        if denied:
+            return denied
         title = (request.form.get("title") or "").strip()
         if title:
             with Session(engine) as db:
@@ -544,19 +683,27 @@ def create_app(
                     if raw_rank.isdigit():
                         epic.priority_rank = int(raw_rank)
                     db.commit()
+                    flash("Epic updated.")
         return redirect(url_for("home", _anchor=f"epic-{epic_id}"))
 
     @flask_app.post("/epics/<int:epic_id>/delete")
     def delete_epic(epic_id: int):
+        denied = require_permission("manage_epics")
+        if denied:
+            return denied
         with Session(engine) as db:
             epic = db.get(Epic, epic_id)
             if epic is not None:
                 db.delete(epic)
                 db.commit()
+                flash("Epic deleted.")
         return redirect(url_for("home"))
 
     @flask_app.post("/epics/<int:epic_id>/requirements")
     def create_requirement(epic_id: int):
+        denied = require_permission("manage_requirements")
+        if denied:
+            return denied
         title = (request.form.get("title") or "").strip()
         if title:
             with Session(engine) as db:
@@ -590,6 +737,9 @@ def create_app(
 
     @flask_app.post("/requirements/<int:req_id>/edit")
     def edit_requirement(req_id: int):
+        denied = require_permission("manage_requirements")
+        if denied:
+            return denied
         title = (request.form.get("title") or "").strip()
         if title:
             with Session(engine) as db:
@@ -610,19 +760,27 @@ def create_app(
                         if target_epic is not None and target_epic.project_id == req.epic.project_id:
                             req.epic_id = target_epic.id
                     db.commit()
+                    flash("Requirement updated.")
         return redirect(url_for("home", _anchor=f"req-{req_id}"))
 
     @flask_app.post("/requirements/<int:req_id>/delete")
     def delete_requirement(req_id: int):
+        denied = require_permission("manage_requirements")
+        if denied:
+            return denied
         with Session(engine) as db:
             req = db.get(Requirement, req_id)
             if req is not None:
                 db.delete(req)
                 db.commit()
+                flash("Requirement deleted.")
         return redirect(url_for("home"))
 
     @flask_app.post("/requirements/<int:req_id>/tests")
     def create_test_case(req_id: int):
+        denied = require_permission("manage_tests")
+        if denied:
+            return denied
         title = (request.form.get("title") or "").strip()
         if title:
             with Session(engine) as db:
@@ -668,6 +826,9 @@ def create_app(
 
     @flask_app.post("/tests/<int:test_id>/edit")
     def edit_test_case(test_id: int):
+        denied = require_permission("manage_tests")
+        if denied:
+            return denied
         title = (request.form.get("title") or "").strip()
         if title:
             with Session(engine) as db:
@@ -680,19 +841,27 @@ def create_app(
                     tc.description = (request.form.get("description") or "").strip()
                     tc.preconditions = (request.form.get("preconditions") or "").strip()
                     db.commit()
+                    flash("Test case updated.")
         return redirect(url_for("home", _anchor=f"tc-{test_id}"))
 
     @flask_app.post("/tests/<int:test_id>/delete")
     def delete_test_case(test_id: int):
+        denied = require_permission("manage_tests")
+        if denied:
+            return denied
         with Session(engine) as db:
             tc = db.get(TestCase, test_id)
             if tc is not None:
                 db.delete(tc)
                 db.commit()
+                flash("Test case deleted.")
         return redirect(url_for("home"))
 
     @flask_app.post("/tests/<int:test_id>/copy")
     def copy_test_case(test_id: int):
+        denied = require_permission("manage_tests")
+        if denied:
+            return denied
         with Session(engine) as db:
             source = db.get(TestCase, test_id)
             if source is not None:
@@ -731,6 +900,9 @@ def create_app(
 
     @flask_app.post("/tests/<int:test_id>/steps")
     def add_test_step(test_id: int):
+        denied = require_permission("manage_tests")
+        if denied:
+            return denied
         action = (request.form.get("action") or "").strip()
         if action:
             with Session(engine) as db:
@@ -745,10 +917,14 @@ def create_app(
                         )
                     )
                     db.commit()
+                    flash("Test step added.")
         return redirect(url_for("home", _anchor=f"tc-{test_id}"))
 
     @flask_app.post("/steps/<int:step_id>/edit")
     def edit_test_step(step_id: int):
+        denied = require_permission("manage_tests")
+        if denied:
+            return denied
         action = (request.form.get("action") or "").strip()
         tc_id = None
         if action:
@@ -759,10 +935,14 @@ def create_app(
                     step.action = action
                     step.expected_result = (request.form.get("expected_result") or "").strip()
                     db.commit()
+                    flash("Test step updated.")
         return redirect(url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None))
 
     @flask_app.post("/steps/<int:step_id>/move")
     def move_test_step(step_id: int):
+        denied = require_permission("manage_tests")
+        if denied:
+            return denied
         direction = (request.form.get("direction") or "").strip().lower()
         tc_id = None
         with Session(engine) as db:
@@ -783,10 +963,14 @@ def create_app(
                     for order, s in enumerate(steps, start=1):
                         s.step_order = order
                     db.commit()
+                    flash("Step order updated.")
         return redirect(url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None))
 
     @flask_app.post("/steps/<int:step_id>/delete")
     def delete_test_step(step_id: int):
+        denied = require_permission("manage_tests")
+        if denied:
+            return denied
         tc_id = None
         with Session(engine) as db:
             step = db.get(TestStep, step_id)
@@ -802,10 +986,14 @@ def create_app(
                 for order, s in enumerate(remaining, start=1):
                     s.step_order = order
                 db.commit()
+                flash("Test step deleted.")
         return redirect(url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None))
 
     @flask_app.post("/projects/<int:project_id>/sprints")
     def create_sprint(project_id: int):
+        denied = require_permission("manage_sprints")
+        if denied:
+            return denied
         name = (request.form.get("name") or "").strip()
         if name:
             with Session(engine) as db:
@@ -827,6 +1015,9 @@ def create_app(
 
     @flask_app.post("/sprints/<int:sprint_id>/edit")
     def edit_sprint(sprint_id: int):
+        denied = require_permission("manage_sprints")
+        if denied:
+            return denied
         name = (request.form.get("name") or "").strip()
         if name:
             with Session(engine) as db:
@@ -842,6 +1033,9 @@ def create_app(
 
     @flask_app.post("/sprints/<int:sprint_id>/delete")
     def delete_sprint(sprint_id: int):
+        denied = require_permission("manage_sprints")
+        if denied:
+            return denied
         project_id = None
         with Session(engine) as db:
             sprint = db.get(Sprint, sprint_id)
@@ -854,6 +1048,9 @@ def create_app(
 
     @flask_app.post("/sprints/<int:sprint_id>/requirements")
     def add_requirement_to_sprint(sprint_id: int):
+        denied = require_permission("manage_sprints")
+        if denied:
+            return denied
         req_id_raw = (request.form.get("requirement_id") or "").strip()
         if req_id_raw.isdigit():
             req_id = int(req_id_raw)
@@ -879,6 +1076,9 @@ def create_app(
 
     @flask_app.post("/sprints/<int:sprint_id>/requirements/<int:req_id>/remove")
     def remove_requirement_from_sprint(sprint_id: int, req_id: int):
+        denied = require_permission("manage_sprints")
+        if denied:
+            return denied
         with Session(engine) as db:
             link = db.scalar(
                 select(SprintRequirement).where(
@@ -896,6 +1096,9 @@ def create_app(
 
     @flask_app.post("/sprints/<int:sprint_id>/state")
     def transition_sprint_state(sprint_id: int):
+        denied = require_permission("manage_sprints")
+        if denied:
+            return denied
         target = (request.form.get("state") or "").strip().lower()
         with Session(engine) as db:
             sprint = db.get(Sprint, sprint_id)
@@ -959,12 +1162,17 @@ def create_app(
                 test_statuses=test_statuses,
                 req_statuses=req_statuses,
                 auth_enabled=auth_enabled,
-                current_user=session.get("user_email"),
-                current_role=session.get("user_role"),
+                current_user=session.get("user_email") or "local@okan.edu.tr",
+                current_role=get_effective_role(),
+                can_switch_role=user_can_switch_role(),
+                perms=current_permissions(),
             )
 
     @flask_app.post("/tests/<int:test_id>/runs")
     def start_test_run(test_id: int):
+        denied = require_permission("run_tests")
+        if denied:
+            return denied
         with Session(engine) as db:
             tc = db.get(TestCase, test_id)
             if tc is not None:
@@ -995,6 +1203,9 @@ def create_app(
 
     @flask_app.post("/step-results/<int:result_id>")
     def update_step_result(result_id: int):
+        denied = require_permission("run_tests")
+        if denied:
+            return denied
         new_status = normalize_step_status(request.form.get("status"))
         actual_result = (request.form.get("actual_result") or "").strip()
         tc_id = None
@@ -1012,6 +1223,225 @@ def create_app(
                 )
         fallback = url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None)
         return redirect(safe_redirect_target(request.form.get("next"), fallback))
+
+    @flask_app.post("/demo/seed")
+    def seed_demo_data():
+        denied = require_permission("manage_demo")
+        if denied:
+            return denied
+        demo_name = "Campus Portal (Demo)"
+        with Session(engine) as db:
+            existing = db.scalar(select(Project).where(Project.name == demo_name))
+            if existing is not None:
+                flash("Demo project is already loaded.")
+                return redirect(url_for("home", _anchor=f"project-{existing.id}"))
+
+            project = Project(
+                name=demo_name,
+                description="Student portal demo project for managing login and courses.",
+            )
+            db.add(project)
+            db.flush()
+
+            ep_auth = Epic(
+                project_id=project.id,
+                title="Student Login",
+                description="Simple sign-in and password reset for students.",
+                priority="critical",
+                priority_rank=1,
+            )
+            ep_course = Epic(
+                project_id=project.id,
+                title="Course Registration",
+                description="Choosing courses and checking free seats.",
+                priority="high",
+                priority_rank=2,
+            )
+            db.add_all([ep_auth, ep_course])
+            db.flush()
+
+            req1 = Requirement(
+                epic_id=ep_auth.id,
+                code="REQ-01",
+                title="Sign in with school email",
+                description="Students can log in using their school email and password.",
+                acceptance_criteria="- Correct password opens the home page\n- Wrong password shows an error message",
+                priority="critical",
+            )
+            req2 = Requirement(
+                epic_id=ep_auth.id,
+                code="REQ-02",
+                title="Reset forgotten password",
+                description="Old password reset links should stop working after 15 minutes.",
+                acceptance_criteria="- An old reset link is rejected with a clear message",
+                priority="high",
+            )
+            req3 = Requirement(
+                epic_id=ep_course.id,
+                code="REQ-03",
+                title="Stop signup when class is full",
+                description="Students cannot join a course if there are no free seats left.",
+                acceptance_criteria="- Full class shows a message instead of adding the student",
+                priority="medium",
+            )
+            db.add_all([req1, req2, req3])
+            db.flush()
+
+            tc1 = TestCase(
+                requirement_id=req1.id,
+                code="TC-01",
+                title="Normal student login",
+                preconditions="Student account is active",
+                description="Check normal login flow.",
+            )
+            tc2 = TestCase(
+                requirement_id=req2.id,
+                code="TC-02",
+                title="Old password reset link",
+                preconditions="Reset link is older than 15 minutes",
+                description="Check that old links do not work.",
+            )
+            tc3 = TestCase(
+                requirement_id=req3.id,
+                code="TC-03",
+                title="Try to join a full course",
+                preconditions="Class has 0 free seats",
+                description="Check full class seat limit.",
+            )
+            db.add_all([tc1, tc2, tc3])
+            db.flush()
+
+            s1a = TestStep(
+                test_case_id=tc1.id,
+                step_order=1,
+                action="Open the login page",
+                expected_result="Login form is shown",
+            )
+            s1b = TestStep(
+                test_case_id=tc1.id,
+                step_order=2,
+                action="Enter valid email and password",
+                expected_result="Home page opens",
+            )
+            s2a = TestStep(
+                test_case_id=tc2.id,
+                step_order=1,
+                action="Open the old reset link",
+                expected_result="Page shows link expired message",
+            )
+            s2b = TestStep(
+                test_case_id=tc2.id,
+                step_order=2,
+                action="Enter a new password and click Save",
+                expected_result="System rejects the old link",
+            )
+            s3a = TestStep(
+                test_case_id=tc3.id,
+                step_order=1,
+                action="Select the full course",
+                expected_result="Shows 0 seats left",
+            )
+            s3b = TestStep(
+                test_case_id=tc3.id,
+                step_order=2,
+                action="Click the Join Course button",
+                expected_result="System blocks signup and shows full message",
+            )
+            db.add_all([s1a, s1b, s2a, s2b, s3a, s3b])
+            db.flush()
+
+            now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+            executor = session.get("user_email") or "qa@okan.edu.tr"
+
+            run_pass = TestRun(
+                test_case_id=tc1.id,
+                executed_by=executor,
+                started_at=now_str,
+                status="passed",
+            )
+            run_fail = TestRun(
+                test_case_id=tc2.id,
+                executed_by=executor,
+                started_at=now_str,
+                status="failed",
+            )
+            db.add_all([run_pass, run_fail])
+            db.flush()
+
+            db.add_all(
+                [
+                    StepResult(
+                        test_run_id=run_pass.id,
+                        test_step_id=s1a.id,
+                        step_order=1,
+                        action=s1a.action,
+                        expected_result=s1a.expected_result,
+                        status="passed",
+                        actual_result="Page opened quickly",
+                    ),
+                    StepResult(
+                        test_run_id=run_pass.id,
+                        test_step_id=s1b.id,
+                        step_order=2,
+                        action=s1b.action,
+                        expected_result=s1b.expected_result,
+                        status="passed",
+                        actual_result="Logged in without error",
+                    ),
+                    StepResult(
+                        test_run_id=run_fail.id,
+                        test_step_id=s2a.id,
+                        step_order=1,
+                        action=s2a.action,
+                        expected_result=s2a.expected_result,
+                        status="passed",
+                        actual_result="Reset page opened",
+                    ),
+                    StepResult(
+                        test_run_id=run_fail.id,
+                        test_step_id=s2b.id,
+                        step_order=2,
+                        action=s2b.action,
+                        expected_result=s2b.expected_result,
+                        status="failed",
+                        actual_result="Old link still changed the password",
+                    ),
+                ]
+            )
+
+            sprint = Sprint(
+                project_id=project.id,
+                name="Sprint 1 - Core MVP",
+                goal="Finish student login and course signup checks",
+                start_date="2026-12-08",
+                end_date="2026-12-22",
+                state="active",
+            )
+            db.add(sprint)
+            db.flush()
+            db.add_all(
+                [
+                    SprintRequirement(sprint_id=sprint.id, requirement_id=req1.id),
+                    SprintRequirement(sprint_id=sprint.id, requirement_id=req2.id),
+                    SprintRequirement(sprint_id=sprint.id, requirement_id=req3.id),
+                ]
+            )
+            db.commit()
+            project_id = project.id
+            flash("Sample demo project loaded with active sprint and live test runs.")
+        return redirect(url_for("home", _anchor=f"project-{project_id}"))
+
+    @flask_app.post("/demo/reset")
+    def reset_workspace():
+        denied = require_permission("manage_demo")
+        if denied:
+            return denied
+        with Session(engine) as db:
+            for project in db.scalars(select(Project)).all():
+                db.delete(project)
+            db.commit()
+        flash("All workspace data cleared.")
+        return redirect(url_for("home"))
 
     return flask_app
 

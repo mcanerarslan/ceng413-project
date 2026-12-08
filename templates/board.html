@@ -1,9 +1,11 @@
+{% from "_icons.html" import icon -%}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{{ sprint.name }} — Live Sprint Board</title>
+  <script>if(localStorage.getItem("ceng413_theme")==="dark")document.documentElement.classList.add("dark");</script>
   <style>
     body { font-family: -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 24px; }
     .wrap { max-width: 1200px; margin: 0 auto; }
@@ -13,19 +15,24 @@
     .actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
     .flash { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: 8px; padding: 9px 14px; margin-bottom: 14px; font-size: 0.88rem; font-weight: 600; }
+    .board-header { background: #fff; border: 1px solid #cbd5e1; border-top: 4px solid #1e3a8a; border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05); }
     .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0 18px; }
-    .kpi { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; }
+    .kpi { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px 14px; }
     .kpi-label { font-size: 0.78rem; color: #64748b; font-weight: 700; text-transform: uppercase; }
     .kpi-value { font-size: 1.45rem; font-weight: 800; margin-top: 2px; }
+    .kpi-green { color: #166534; }
+    .kpi-red { color: #991b1b; }
+    .kpi-amber { color: #92400e; }
+    .kpi-blue { color: #1e40af; }
     .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
     @media (max-width: 900px) { .board { grid-template-columns: 1fr; } }
-    .col { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; min-height: 220px; }
-    .col-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 2px solid #cbd5e1; font-weight: 700; }
+    .col { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; min-height: 220px; }
+    .col-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 3px solid #cbd5e1; font-weight: 800; }
     .col.waiting .col-head { border-bottom-color: #f59e0b; color: #92400e; }
     .col.failed .col-head { border-bottom-color: #ef4444; color: #991b1b; }
     .col.verified .col-head { border-bottom-color: #22c55e; color: #166534; }
-    .req-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 11px 12px; margin-bottom: 10px; }
-    .tc-mini { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; margin-top: 8px; font-size: 0.85rem; }
+    .req-card { background: #f0fdfa; border: 1px solid #99f6e4; border-left: 4px solid #0d9488; border-radius: 8px; padding: 11px 12px; margin-bottom: 10px; }
+    .tc-mini { background: #eef2ff; border: 1px solid #c7d2fe; border-left: 3px solid #6366f1; border-radius: 6px; padding: 8px 10px; margin-top: 8px; font-size: 0.85rem; }
     .step-mini { border-top: 1px solid #e2e8f0; padding-top: 6px; margin-top: 6px; }
     .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; }
     .badge.critical { background: #fee2e2; color: #991b1b; }
@@ -39,10 +46,13 @@
     .badge.failed { background: #fee2e2; color: #991b1b; }
     .badge.waiting_for_tests { background: #fef3c7; color: #92400e; }
     .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; font-weight: 700; background: #f1f5f9; color: #334155; padding: 2px 6px; border-radius: 5px; }
-    button, .btn-link { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 6px; padding: 5px 10px; cursor: pointer; font-weight: 600; font-size: 0.82rem; text-decoration: none; display: inline-block; }
+    button, .btn-link { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 6px; padding: 5px 10px; cursor: pointer; font-weight: 600; font-size: 0.82rem; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
+    .ico { width: 14px; height: 14px; flex-shrink: 0; }
     button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
     button.pass-btn { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
     button.fail-btn { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .help-circle { width: 24px; height: 24px; border-radius: 50%; padding: 0; justify-content: center; font-size: 0.78rem; font-weight: 800; }
     input { border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 8px; font-family: inherit; font-size: 0.8rem; }
     details summary { cursor: pointer; color: #2563eb; font-weight: 600; font-size: 0.8rem; margin-top: 6px; }
     .muted { color: #64748b; font-size: 0.84rem; }
@@ -55,10 +65,10 @@
 </head>
 <body>
   <div class="wrap">
-    <div class="row-between" style="margin-bottom: 12px;">
+    <div class="board-header row-between">
       <div>
         <div style="margin-bottom:6px;">
-          <a class="btn-link" href="/#sprint-{{ sprint.id }}">← Back to Projects</a>
+          <a class="btn-link" href="/#sprint-{{ sprint.id }}">{{ icon('back') }}Back to Projects</a>
         </div>
         <h1>
           {{ sprint.name }}
@@ -71,20 +81,29 @@
         </p>
         <p class="muted" style="margin:4px 0 0;">Live verification board — marking any test step below immediately updates the test, requirement, and sprint status.</p>
       </div>
-      {% if auth_enabled and current_user %}
-        <div class="actions">
-          <span class="muted">{{ current_user }} ({{ current_role|upper }})</span>
+      <div class="actions">
+        <span class="muted">{{ current_user }} ({{ current_role|upper }})</span>
+        <button type="button" class="help-circle" id="role-help-btn" data-role="{{ current_role }}" title="View role permissions" aria-label="View role permissions">?</button>
+        {% if auth_enabled %}
           <form method="post" action="/logout">
-            <button type="submit">Sign Out</button>
+            <button type="submit">{{ icon('logout') }}Sign Out</button>
           </form>
-        </div>
-      {% endif %}
+        {% endif %}
+      </div>
     </div>
 
     {% with messages = get_flashed_messages() %}
-      {% for msg in messages %}
-        <div class="flash">{{ msg }}</div>
-      {% endfor %}
+      {% if messages %}
+        <div class="toast-stack" aria-live="polite">
+          {% for msg in messages %}
+            <div class="toast flash">
+              <span>{{ msg }}</span>
+              <button type="button" class="toast-close" aria-label="Close">×</button>
+              <div class="toast-bar"></div>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
     {% endwith %}
 
     <div class="kpi-grid">
@@ -94,19 +113,19 @@
       </div>
       <div class="kpi">
         <div class="kpi-label">Verified</div>
-        <div class="kpi-value" style="color:#166534;">{{ summary.verified }}</div>
+        <div class="kpi-value kpi-green">{{ summary.verified }}</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Failed</div>
-        <div class="kpi-value" style="color:#991b1b;">{{ summary.failed }}</div>
+        <div class="kpi-value kpi-red">{{ summary.failed }}</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Waiting for Tests</div>
-        <div class="kpi-value" style="color:#92400e;">{{ summary.waiting_for_tests }}</div>
+        <div class="kpi-value kpi-amber">{{ summary.waiting_for_tests }}</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Verification Rate</div>
-        <div class="kpi-value" style="color:#1e40af;">{{ summary.verification_rate }}%</div>
+        <div class="kpi-value kpi-blue">{{ summary.verification_rate }}%</div>
       </div>
     </div>
 
@@ -146,7 +165,7 @@
                     </div>
                     <form method="post" action="/tests/{{ tc.id }}/runs">
                       <input type="hidden" name="next" value="/sprints/{{ sprint.id }}/board" />
-                      <button class="primary" type="submit">▶ Run</button>
+                      <button class="primary" type="submit" {% if not perms.run_tests %}disabled title="Requires QA, PM, or Admin role"{% endif %}>{{ icon('play') }}Run</button>
                     </form>
                   </div>
 
@@ -163,9 +182,9 @@
                         <form class="actions" method="post" action="/step-results/{{ sr.id }}" style="margin-top:4px;">
                           <input type="hidden" name="next" value="/sprints/{{ sprint.id }}/board" />
                           <input name="actual_result" value="{{ sr.actual_result }}" placeholder="Note" style="width:120px;" />
-                          <button class="pass-btn" type="submit" name="status" value="passed">✓ Pass</button>
-                          <button class="fail-btn" type="submit" name="status" value="failed">✗ Fail</button>
-                          <button type="submit" name="status" value="not_run" title="Reset">↺</button>
+                          <button class="pass-btn" type="submit" name="status" value="passed" {% if not perms.run_tests %}disabled{% endif %}>{{ icon('check') }}Pass</button>
+                          <button class="fail-btn" type="submit" name="status" value="failed" {% if not perms.run_tests %}disabled{% endif %}>{{ icon('x') }}Fail</button>
+                          <button type="submit" name="status" value="not_run" title="Reset" {% if not perms.run_tests %}disabled{% endif %}>{{ icon('reset') }}</button>
                         </form>
                       </div>
                     {% endfor %}
@@ -206,5 +225,6 @@
       </div>
     </footer>
   </div>
+  {% include "_widget.html" %}
 </body>
 </html>

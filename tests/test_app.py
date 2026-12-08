@@ -517,3 +517,96 @@ def test_live_sprint_board_summary_and_execution_history_demo_flow(client):
     assert "Failed: 1" in home_html
     assert "Execution History (2 runs)" in home_html
     assert "Redirect loop" in home_html
+
+
+def test_delete_project_cascades_cleanly(client):
+    client.post("/projects", data={"name": "Disposable App", "description": "Temp"})
+    client.post("/projects/1/epics", data={"title": "Auth"})
+    client.post("/epics/1/requirements", data={"title": "Login"})
+    client.post("/projects/1/sprints", data={"name": "Disposable Sprint"})
+
+    resp = client.post("/projects/1/delete", follow_redirects=True)
+    assert resp.status_code == 200
+    assert b"Project deleted." in resp.data
+    assert b"Disposable App" not in resp.data
+    assert b"Disposable Sprint" not in resp.data
+
+
+def test_demo_seed_creates_sample_project_across_all_board_columns(client):
+    resp = client.post("/demo/seed", follow_redirects=True)
+    assert resp.status_code == 200
+    assert b"Campus Portal (Demo)" in resp.data
+    assert b"Sprint 1 - Core MVP" in resp.data
+
+    # Idempotent: calling seed again does not duplicate the demo project
+    again = client.post("/demo/seed", follow_redirects=True)
+    assert b"Demo project is already loaded." in again.data
+
+    # Live Sprint Board shows 1 requirement in each of the 3 columns
+    board = client.get("/sprints/1/board").data.decode()
+    w_idx = board.index('data-column="waiting_for_tests"')
+    f_idx = board.index('data-column="failed"')
+    v_idx = board.index('data-column="verified"')
+    assert w_idx < board.index("REQ-03") < f_idx
+    assert f_idx < board.index("REQ-02") < v_idx
+    assert v_idx < board.index("REQ-01")
+
+    # Reset clears the entire workspace cleanly
+    cleared = client.post("/demo/reset", follow_redirects=True)
+    assert cleared.status_code == 200
+    assert b"All workspace data cleared." in cleared.data
+    assert b"Campus Portal (Demo)" not in cleared.data
+    assert b"No projects yet." in cleared.data
+
+
+def test_rbac_qa_cannot_delete_requirement_and_admin_can_switch_roles():
+    test_app = create_app(
+        "sqlite:///:memory:",
+        app_users_raw=(
+            "admin@example.com:admin-pw:admin,"
+            "qa@example.com:qa-pw:qa,"
+            "ba@example.com:ba-pw:ba"
+        ),
+    )
+    test_app.config["TESTING"] = True
+    try:
+        c = test_app.test_client()
+
+        # Admin logs in and creates baseline data
+        c.post("/login", data={"email": "admin@example.com", "password": "admin-pw"})
+        c.post("/projects", data={"name": "Portal"})
+        c.post("/projects/1/epics", data={"title": "Auth"})
+        c.post("/epics/1/requirements", data={"title": "User login"})
+        c.post("/requirements/1/tests", data={"title": "Login check", "steps": "Open | OK"})
+
+        # Admin switches active role to QA -> deleting requirement returns 403
+        switched = c.post("/session/role", data={"role": "qa"}, follow_redirects=True)
+        assert switched.status_code == 200
+        assert b"Active role switched to QA." in switched.data
+        assert c.post("/requirements/1/delete").status_code == 403
+        assert c.post("/demo/reset").status_code == 403
+
+        # QA view CAN run tests and mark steps
+        assert c.post("/tests/1/runs").status_code == 302
+        assert c.post("/step-results/1", data={"status": "passed"}).status_code == 302
+
+        # Privileged account switches back to PM -> full control restored
+        c.post("/session/role", data={"role": "pm"})
+        assert c.post("/requirements/1/edit", data={"title": "Updated login"}).status_code == 302
+        c.post("/logout")
+
+        # Real QA user logs in -> cannot switch roles (403) and cannot delete requirement (403)
+        c.post("/login", data={"email": "qa@example.com", "password": "qa-pw"})
+        assert c.post("/session/role", data={"role": "pm"}).status_code == 403
+        assert c.post("/requirements/1/delete").status_code == 403
+        assert c.post("/projects/1/delete").status_code == 403
+        assert c.post("/tests/1/runs").status_code == 302
+        c.post("/logout")
+
+        # Real BA user can edit requirements but cannot delete projects (403) or run tests (403)
+        c.post("/login", data={"email": "ba@example.com", "password": "ba-pw"})
+        assert c.post("/requirements/1/edit", data={"title": "BA refined login"}).status_code == 302
+        assert c.post("/projects/1/delete").status_code == 403
+        assert c.post("/tests/1/runs").status_code == 403
+    finally:
+        test_app.extensions["engine"].dispose()

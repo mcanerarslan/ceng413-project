@@ -1,15 +1,56 @@
+{% from "_icons.html" import icon -%}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Requirements, Sprints &amp; Tests Tracker</title>
+  <script>if(localStorage.getItem("ceng413_theme")==="dark")document.documentElement.classList.add("dark");</script>
   <style>
-    body { font-family: -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 24px; }
-    .wrap { max-width: 960px; margin: 0 auto; }
+    body { font-family: -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 24px 20px; }
+    .page-shell { width: 100%; box-sizing: border-box; display: grid; grid-template-columns: minmax(210px, 1fr) minmax(0, 920px) minmax(210px, 1fr); align-items: start; gap: 18px; }
+    .wrap { grid-column: 2; grid-row: 1; width: 100%; max-width: 920px; min-width: 0; margin: 0 auto; }
+    .side-rail { width: 100%; max-width: 240px; position: sticky; top: 20px; display: flex; flex-direction: column; gap: 12px; }
+    .side-rail.left-rail { grid-column: 1; grid-row: 1; justify-self: end; }
+    .side-rail.right-rail { grid-column: 3; grid-row: 1; justify-self: start; }
+    .rail-card { background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 13px 14px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04); }
+    .rail-eyebrow { font-size: 0.66rem; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: #64748b; }
+    .rail-title { font-size: 0.92rem; font-weight: 800; color: #0f172a; margin: 2px 0 10px; }
+    .rail-list { display: flex; flex-direction: column; gap: 6px; }
+    .rail-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; text-decoration: none; color: #0f172a; font-size: 0.8rem; font-weight: 600; transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease; }
+    a.rail-row:hover { background: #eff6ff; border-color: #93c5fd; transform: translateX(2px); }
+    .rail-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: #22c55e; }
+    .dot.blue { background: #3b82f6; }
+    .dot.indigo { background: #6366f1; }
+    .rail-pill { font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: #dcfce7; color: #166534; white-space: nowrap; }
+    .rail-pill.blue { background: #dbeafe; color: #1e40af; }
+    .rail-pill.slate { background: #e2e8f0; color: #334155; }
+    .session-email { font-size: 0.78rem; font-weight: 600; color: #334155; word-break: break-all; padding: 6px 8px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; margin-bottom: 8px; }
+    .role-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .role-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 800; letter-spacing: 0.04em; }
+    .role-pill.role-pm { background: #dbeafe; color: #1e40af; }
+    .role-pill.role-ba { background: #ccfbf1; color: #0f766e; }
+    .role-pill.role-qa { background: #fef3c7; color: #92400e; }
+    .help-circle { width: 24px; height: 24px; border-radius: 50%; padding: 0; justify-content: center; font-size: 0.78rem; font-weight: 800; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; flex-shrink: 0; }
+    .help-circle:hover { background: #eff6ff; border-color: #3b82f6; color: #1d4ed8; }
+    .role-switch-label { font-size: 0.66rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin: 10px 0 6px; }
+    .role-switch-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    .role-opt { width: 100%; justify-content: center; padding: 4px 2px; font-size: 0.7rem; font-weight: 800; border-radius: 6px; }
+    .role-opt.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+    @media (min-width: 1520px) { .page-shell { grid-template-columns: minmax(240px, 1fr) minmax(0, 960px) minmax(240px, 1fr); gap: 24px; } .wrap { max-width: 960px; } }
+    @media (max-width: 1180px) { .page-shell { grid-template-columns: minmax(0, 960px); justify-content: center; } .wrap { grid-column: 1; grid-row: auto; max-width: 960px; } .side-rail, .side-rail.left-rail, .side-rail.right-rail { grid-column: 1; grid-row: auto; justify-self: stretch; max-width: 960px; position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
+    @media (max-width: 640px) { body { padding: 14px 12px; } .card, .card.project-card { padding: 14px; } }
     h1 { margin: 0 0 6px; }
     .sub { color: #64748b; margin: 0 0 20px; font-size: 0.92rem; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px; margin-bottom: 18px; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04); }
+    .card.project-card { border-top: 4px solid #1e3a8a; padding: 18px 20px; box-shadow: 0 3px 12px rgba(15, 23, 42, 0.06); }
+    .layer-tag { display: inline-block; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 7px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
+    .layer-tag.project { background: #dbeafe; color: #1e3a8a; }
+    .layer-tag.epic { background: #e0e7ff; color: #3730a3; }
+    .layer-tag.sprint { background: #e0f2fe; color: #0369a1; }
+    .section-eyebrow { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: #475569; margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
+    .section-count { background: #f1f5f9; color: #334155; padding: 1px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
     .row-between { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
     .actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
@@ -30,30 +71,35 @@
     .run-box { background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; margin-top: 8px; }
     .run-step { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #f1f5f9; flex-wrap: wrap; font-size: 0.85rem; }
     .kpi-strip { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; font-size: 0.8rem; }
-    .btn-link { border: 1px solid #2563eb; background: #eff6ff; color: #1d4ed8; border-radius: 6px; padding: 4px 10px; font-weight: 600; font-size: 0.84rem; text-decoration: none; display: inline-block; }
-    .sprint-section { margin-top: 16px; padding-top: 12px; border-top: 1px dashed #cbd5e1; }
-    .sprint-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 14px; margin-top: 10px; }
-    .sprint-req-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 7px 10px; margin-top: 6px; flex-wrap: wrap; }
+    .btn-link { border: 1px solid #2563eb; background: #eff6ff; color: #1d4ed8; border-radius: 6px; padding: 4px 10px; font-weight: 600; font-size: 0.84rem; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
+    .sprint-section { margin-top: 18px; padding-top: 14px; border-top: 2px dashed #cbd5e1; }
+    .sprint-box { background: #f0f9ff; border: 1px solid #bae6fd; border-left: 4px solid #0284c7; border-radius: 8px; padding: 12px 14px; margin-top: 10px; }
+    .sprint-req-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #f0fdfa; border: 1px solid #99f6e4; border-left: 3px solid #0d9488; border-radius: 6px; padding: 7px 10px; margin-top: 6px; flex-wrap: wrap; }
     form.inline { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     input, select, textarea { border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 10px; font-family: inherit; background: #fff; }
-    button { border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; padding: 5px 10px; cursor: pointer; font-weight: 600; font-size: 0.84rem; }
+    button { border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; padding: 5px 10px; cursor: pointer; font-weight: 600; font-size: 0.84rem; display: inline-flex; align-items: center; gap: 5px; }
     button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
     button.danger { background: #fff; color: #dc2626; border-color: #fecaca; }
     button.danger:hover { background: #fef2f2; }
+    .ico { width: 14px; height: 14px; flex-shrink: 0; }
     details summary { cursor: pointer; color: #2563eb; font-weight: 600; font-size: 0.86rem; margin-top: 6px; }
     details.inline-edit { display: inline-block; position: relative; }
-    details.inline-edit summary { margin-top: 0; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 10px; color: #334155; background: #fff; list-style: none; }
-    details.inline-edit[open] > form { position: absolute; right: 0; top: 34px; z-index: 20; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14); min-width: 280px; max-width: calc(100vw - 48px); box-sizing: border-box; }
+    details.inline-edit summary { margin-top: 0; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 10px; color: #334155; background: #fff; list-style: none; display: inline-flex; align-items: center; gap: 5px; }
+    details.inline-edit[open] > form { position: absolute; right: 0; top: 34px; z-index: 20; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14); min-width: 330px; max-width: calc(100vw - 48px); box-sizing: border-box; display: flex; flex-direction: column; gap: 7px; margin-top: 0; }
+    .edit-title { font-size: 0.76rem; font-weight: 800; color: #1e3a8a; text-transform: uppercase; letter-spacing: 0.05em; padding-bottom: 5px; border-bottom: 1px solid #e2e8f0; }
+    .edit-row { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; }
+    .edit-row > input, .edit-row > select, .edit-row > textarea { flex: 1; min-width: 0; font-size: 0.84rem; padding: 5px 8px; }
+    .edit-lbl { width: 84px; flex-shrink: 0; font-size: 0.72rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em; text-align: right; }
     .flash { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: 8px; padding: 9px 14px; margin-bottom: 14px; font-size: 0.88rem; font-weight: 600; }
-    .epic { border-left: 4px solid #2563eb; padding: 10px 14px; background: #f8fafc; border-radius: 6px; margin: 10px 0; }
-    .epic.critical { border-left-color: #dc2626; }
-    .epic.high { border-left-color: #ea580c; }
-    .epic.medium { border-left-color: #2563eb; }
-    .epic.low { border-left-color: #94a3b8; }
-    .req { background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 12px; margin-top: 8px; }
-    .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; font-weight: 700; background: #f1f5f9; color: #334155; padding: 2px 7px; border-radius: 5px; }
-    .criteria { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 5px; padding: 7px 10px; margin-top: 6px; font-size: 0.84rem; white-space: pre-wrap; color: #334155; }
-    .tc-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 9px 12px; margin-top: 8px; }
+    .epic { border: 1px solid #bfdbfe; border-left: 4px solid #2563eb; padding: 12px 14px; background: #eff6ff; border-radius: 8px; margin: 12px 0; }
+    .epic.critical { border-color: #fecaca; border-left-color: #dc2626; background: #fef2f2; }
+    .epic.high { border-color: #fed7aa; border-left-color: #ea580c; background: #fff7ed; }
+    .epic.medium { border-color: #bfdbfe; border-left-color: #2563eb; background: #eff6ff; }
+    .epic.low { border-color: #cbd5e1; border-left-color: #64748b; background: #f8fafc; }
+    .req { background: #f0fdfa; border: 1px solid #99f6e4; border-left: 4px solid #0d9488; border-radius: 7px; padding: 11px 13px; margin-top: 10px; }
+    .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; font-weight: 700; background: #ffffff; border: 1px solid #e2e8f0; color: #334155; padding: 2px 7px; border-radius: 5px; }
+    .criteria { background: #ffffff; border: 1px solid #ccfbf1; border-radius: 5px; padding: 7px 10px; margin-top: 6px; font-size: 0.84rem; white-space: pre-wrap; color: #334155; }
+    .tc-box { background: #eef2ff; border: 1px solid #c7d2fe; border-left: 4px solid #6366f1; border-radius: 7px; padding: 10px 12px; margin-top: 9px; }
     .step-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #e2e8f0; margin-top: 4px; flex-wrap: wrap; font-size: 0.86rem; }
     .muted { color: #64748b; font-size: 0.88rem; }
     .guide-bar { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 10px; padding: 11px 14px; margin-bottom: 16px; font-size: 0.86rem; line-height: 1.5; }
@@ -62,24 +108,59 @@
     .team-footer a { color: #2563eb; text-decoration: none; }
     .team-footer a:hover { text-decoration: underline; }
     .hint { color: #64748b; font-size: 0.84rem; margin: 4px 0 0; }
+    .top-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
+    .header-left { flex: 1; min-width: 0; }
+    .header-right { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex-shrink: 0; }
+    .mini-kpis { display: flex; gap: 6px; flex-wrap: nowrap; align-items: stretch; justify-content: flex-end; }
+    .mini-kpi { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 5px 9px; min-width: 56px; text-align: center; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+    .mini-kpi-val { font-size: 0.98rem; font-weight: 800; line-height: 1.1; }
+    .kpi-navy { color: #1e3a8a; }
+    .kpi-teal { color: #0f766e; }
+    .kpi-green { color: #166534; }
+    .kpi-red { color: #991b1b; }
+    .kpi-amber { color: #92400e; }
+    .kpi-blue { color: #1e40af; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .mini-kpi-lbl { font-size: 0.64rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 2px; }
+    .btn-board-top { border: 1px solid #1d4ed8; background: #2563eb; color: #fff; border-radius: 8px; padding: 6px 12px; font-weight: 700; font-size: 0.82rem; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 2px 6px rgba(37, 99, 235, 0.22); }
+    .btn-board-top:hover { background: #1d4ed8; }
+    @media (max-width: 760px) { .top-header { flex-direction: column; } .header-right { width: 100%; } .mini-kpis { justify-content: flex-start; } }
   </style>
 </head>
 <body>
+  <div class="page-shell">
   <div class="wrap">
-    <div class="row-between" style="margin-bottom: 12px;">
-      <div>
+    <div class="top-header">
+      <div class="header-left">
         <h1>Requirements, Sprints &amp; Tests Tracker</h1>
         <p class="sub" style="margin-bottom:4px;">Okan University · Computer Engineering · CENG413 Term Project · Group 34</p>
         <p class="hint" style="margin-top:0;">Track projects, prioritized epics, functional requirements, test cases, and live sprint verification in one place.</p>
       </div>
-      {% if auth_enabled and current_user %}
-        <div class="actions">
-          <span class="muted">{{ current_user }} ({{ current_role|upper }})</span>
-          <form method="post" action="/logout">
-            <button type="submit">Sign Out</button>
-          </form>
+      <div class="header-right">
+        <div class="mini-kpis">
+          <div class="mini-kpi">
+            <div class="mini-kpi-val kpi-navy">{{ workspace_stats.projects }}</div>
+            <div class="mini-kpi-lbl">Projects</div>
+          </div>
+          <div class="mini-kpi">
+            <div class="mini-kpi-val kpi-teal">{{ workspace_stats.requirements }}</div>
+            <div class="mini-kpi-lbl">Reqs</div>
+          </div>
+          <div class="mini-kpi">
+            <div class="mini-kpi-val kpi-green">{{ workspace_stats.verified }}</div>
+            <div class="mini-kpi-lbl">Verified</div>
+          </div>
+          <div class="mini-kpi">
+            <div class="mini-kpi-val kpi-red">{{ workspace_stats.failed }}</div>
+            <div class="mini-kpi-lbl">Failed</div>
+          </div>
         </div>
-      {% endif %}
+        {% if featured_sprint %}
+          <a class="btn-board-top" href="/sprints/{{ featured_sprint.id }}/board" title="Open Live Sprint Board">
+            {{ icon('board') }}Live Board · {{ featured_sprint.name }}
+          </a>
+        {% endif %}
+      </div>
     </div>
 
     <div class="guide-bar">
@@ -89,9 +170,17 @@
     </div>
 
     {% with messages = get_flashed_messages() %}
-      {% for msg in messages %}
-        <div class="flash">{{ msg }}</div>
-      {% endfor %}
+      {% if messages %}
+        <div class="toast-stack" aria-live="polite">
+          {% for msg in messages %}
+            <div class="toast flash">
+              <span>{{ msg }}</span>
+              <button type="button" class="toast-close" aria-label="Close">×</button>
+              <div class="toast-bar"></div>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
     {% endwith %}
 
     <div class="card">
@@ -109,9 +198,9 @@
         </div>
       </div>
       <form class="inline" method="post" action="/projects">
-        <input name="name" placeholder="Project name (e.g., Campus Portal)" required style="flex:1;" />
-        <input name="description" placeholder="Short description (optional)" style="flex:1;" />
-        <button class="primary" type="submit">+ Add Project</button>
+        <input name="name" placeholder="Project name (e.g., Campus Portal)" required style="flex:1;" {% if not perms.manage_projects %}disabled{% endif %} />
+        <input name="description" placeholder="Short description (optional)" style="flex:1;" {% if not perms.manage_projects %}disabled{% endif %} />
+        <button class="primary" type="submit" {% if not perms.manage_projects %}disabled title="Requires PM or Admin role"{% endif %}>{{ icon('plus') }}Add Project</button>
       </form>
     </div>
 
@@ -138,7 +227,7 @@
               <option value="{{ p }}" {% if priority_filter == p %}selected{% endif %}>{{ p|capitalize }}</option>
             {% endfor %}
           </select>
-          <button class="primary" type="submit">Filter</button>
+          <button class="primary" type="submit">{{ icon('filter') }}Filter</button>
           {% if q or priority_filter or epic_filter %}
             <a href="/{% if show_archived %}?show_archived=1{% endif %}" style="align-self:center; font-size:0.86rem; color:#2563eb; text-decoration:none; font-weight:600;">Reset</a>
           {% endif %}
@@ -147,9 +236,10 @@
     {% endif %}
 
     {% for project in projects %}
-      <div class="card" id="project-{{ project.id }}">
+      <div class="card project-card" id="project-{{ project.id }}">
         <div class="row-between">
           <div>
+            <div style="margin-bottom:4px;"><span class="layer-tag project">Project</span></div>
             <h2 style="margin:0;">
               {{ project.name }}
               {% if project.archived %}
@@ -161,19 +251,35 @@
             {% endif %}
           </div>
           <div class="actions">
-            <details class="inline-edit">
-              <summary>Edit</summary>
-              <form class="inline" method="post" action="/projects/{{ project.id }}/edit">
-                <input name="name" value="{{ project.name }}" required />
-                <input name="description" value="{{ project.description }}" placeholder="Description" />
-                <button class="primary" type="submit">Save</button>
+            <details class="inline-edit" name="inline-edit">
+              <summary>{{ icon('edit') }}Edit</summary>
+              <form method="post" action="/projects/{{ project.id }}/edit">
+                <div class="edit-title">Edit Project</div>
+                <div class="edit-row">
+                  <input name="name" value="{{ project.name }}" required />
+                  <span class="edit-lbl">Name</span>
+                </div>
+                <div class="edit-row">
+                  <input name="description" value="{{ project.description }}" placeholder="Description" />
+                  <span class="edit-lbl">Description</span>
+                </div>
+                <div><button class="primary" type="submit">{{ icon('check') }}Save</button></div>
               </form>
             </details>
             <form method="post" action="/projects/{{ project.id }}/archive">
               <input type="hidden" name="show_archived" value="{{ '1' if show_archived else '0' }}" />
-              <button class="danger" type="submit">{{ 'Restore' if project.archived else 'Archive' }}</button>
+              <button type="submit" {% if not perms.manage_projects %}disabled title="Requires PM or Admin role"{% endif %}>{{ icon('restore' if project.archived else 'archive') }}{{ 'Restore' if project.archived else 'Archive' }}</button>
+            </form>
+            <form method="post" action="/projects/{{ project.id }}/delete" data-confirm="Delete this project and all its epics, requirements, tests, and sprints?" data-confirm-tr="Bu proje ve içindeki tüm epic, gereksinim, test ve sprint kayıtları silinsin mi?" data-confirm-tone="danger">
+              <input type="hidden" name="show_archived" value="{{ '1' if show_archived else '0' }}" />
+              <button class="danger" type="submit" {% if not perms.manage_projects %}disabled title="Requires PM or Admin role"{% endif %}>{{ icon('trash') }}Delete</button>
             </form>
           </div>
+        </div>
+
+        <div class="section-eyebrow">
+          <span>Epics &amp; Requirements</span>
+          <span class="section-count">{{ project.epics|length }} epic{{ '' if project.epics|length == 1 else 's' }}</span>
         </div>
 
         <details>
@@ -188,7 +294,7 @@
             </select>
             <input name="priority_rank" type="number" min="1" placeholder="Rank" style="width:80px;" />
             <input name="description" placeholder="Description (optional)" style="flex:1;" />
-            <button class="primary" type="submit">Add Epic</button>
+            <button class="primary" type="submit">{{ icon('plus') }}Add Epic</button>
           </form>
         </details>
 
@@ -197,6 +303,7 @@
           <div class="epic {{ epic.priority }}" id="epic-{{ epic.id }}">
             <div class="row-between">
               <div>
+                <span class="layer-tag epic">Epic</span>
                 <strong>#{{ epic.priority_rank }} · {{ epic.title }}</strong>
                 <span class="badge {{ epic.priority }}">{{ epic.priority|upper }}</span>
                 {% if epic.description %}
@@ -204,22 +311,35 @@
                 {% endif %}
               </div>
               <div class="actions">
-                <details class="inline-edit">
-                  <summary>Edit</summary>
-                  <form class="inline" method="post" action="/epics/{{ epic.id }}/edit">
-                    <input name="title" value="{{ epic.title }}" required />
-                    <select name="priority">
-                      {% for p in ['critical', 'high', 'medium', 'low'] %}
-                        <option value="{{ p }}" {% if epic.priority == p %}selected{% endif %}>{{ p|capitalize }}</option>
-                      {% endfor %}
-                    </select>
-                    <input name="priority_rank" type="number" min="1" value="{{ epic.priority_rank }}" style="width:70px;" />
-                    <input name="description" value="{{ epic.description }}" placeholder="Description" />
-                    <button class="primary" type="submit">Save</button>
+                <details class="inline-edit" name="inline-edit">
+                  <summary>{{ icon('edit') }}Edit</summary>
+                  <form method="post" action="/epics/{{ epic.id }}/edit">
+                    <div class="edit-title">Edit Epic</div>
+                    <div class="edit-row">
+                      <input name="title" value="{{ epic.title }}" required />
+                      <span class="edit-lbl">Title</span>
+                    </div>
+                    <div class="edit-row">
+                      <select name="priority">
+                        {% for p in ['critical', 'high', 'medium', 'low'] %}
+                          <option value="{{ p }}" {% if epic.priority == p %}selected{% endif %}>{{ p|capitalize }}</option>
+                        {% endfor %}
+                      </select>
+                      <span class="edit-lbl">Priority</span>
+                    </div>
+                    <div class="edit-row">
+                      <input name="priority_rank" type="number" min="1" value="{{ epic.priority_rank }}" />
+                      <span class="edit-lbl">Rank</span>
+                    </div>
+                    <div class="edit-row">
+                      <input name="description" value="{{ epic.description }}" placeholder="Description" />
+                      <span class="edit-lbl">Description</span>
+                    </div>
+                    <div><button class="primary" type="submit">{{ icon('check') }}Save</button></div>
                   </form>
                 </details>
-                <form method="post" action="/epics/{{ epic.id }}/delete" onsubmit="return confirm('Delete this epic?');">
-                  <button class="danger" type="submit">Delete</button>
+                <form method="post" action="/epics/{{ epic.id }}/delete" data-confirm="Delete this epic and all requirements inside it?" data-confirm-tr="Bu epic ve altındaki tüm gereksinimler silinsin mi?" data-confirm-tone="danger">
+                  <button class="danger" type="submit" {% if not perms.manage_epics %}disabled title="Requires PM, BA, or Admin role"{% endif %}>{{ icon('trash') }}Delete</button>
                 </form>
               </div>
             </div>
@@ -239,7 +359,7 @@
                 </div>
                 <input name="description" placeholder="Description (optional)" />
                 <textarea name="acceptance_criteria" rows="2" placeholder="Acceptance criteria (optional)"></textarea>
-                <div><button class="primary" type="submit">Add Requirement</button></div>
+                <div><button class="primary" type="submit">{{ icon('plus') }}Add Requirement</button></div>
               </form>
             </details>
 
@@ -254,32 +374,47 @@
                     <span class="badge archived">{{ req.tests|length }} test{{ '' if req.tests|length == 1 else 's' }}</span>
                   </div>
                   <div class="actions">
-                    <details class="inline-edit">
-                      <summary>Edit</summary>
-                      <form method="post" action="/requirements/{{ req.id }}/edit" style="display:flex; flex-direction:column; gap:6px; margin-top:8px; min-width:300px;">
-                        <div class="actions">
-                          <input name="code" value="{{ req.code }}" required style="width:90px;" />
-                          <input name="title" value="{{ req.title }}" required style="flex:1;" />
+                    <details class="inline-edit" name="inline-edit">
+                      <summary>{{ icon('edit') }}Edit</summary>
+                      <form method="post" action="/requirements/{{ req.id }}/edit">
+                        <div class="edit-title">Edit Requirement</div>
+                        <div class="edit-row">
+                          <input name="code" value="{{ req.code }}" required />
+                          <span class="edit-lbl">Code</span>
                         </div>
-                        <div class="actions">
+                        <div class="edit-row">
+                          <input name="title" value="{{ req.title }}" required />
+                          <span class="edit-lbl">Title</span>
+                        </div>
+                        <div class="edit-row">
                           <select name="priority">
                             {% for p in ['critical', 'high', 'medium', 'low'] %}
                               <option value="{{ p }}" {% if req.priority == p %}selected{% endif %}>{{ p|capitalize }}</option>
                             {% endfor %}
                           </select>
+                          <span class="edit-lbl">Priority</span>
+                        </div>
+                        <div class="edit-row">
                           <select name="epic_id">
                             {% for ep_opt in project.epics %}
                               <option value="{{ ep_opt.id }}" {% if ep_opt.id == req.epic_id %}selected{% endif %}>{{ ep_opt.title }}</option>
                             {% endfor %}
                           </select>
+                          <span class="edit-lbl">Epic</span>
                         </div>
-                        <input name="description" value="{{ req.description }}" placeholder="Description" />
-                        <textarea name="acceptance_criteria" rows="2" placeholder="Acceptance criteria">{{ req.acceptance_criteria }}</textarea>
-                        <div><button class="primary" type="submit">Save</button></div>
+                        <div class="edit-row">
+                          <input name="description" value="{{ req.description }}" placeholder="Description" />
+                          <span class="edit-lbl">Description</span>
+                        </div>
+                        <div class="edit-row">
+                          <textarea name="acceptance_criteria" rows="2" placeholder="Acceptance criteria">{{ req.acceptance_criteria }}</textarea>
+                          <span class="edit-lbl">Criteria</span>
+                        </div>
+                        <div><button class="primary" type="submit">{{ icon('check') }}Save</button></div>
                       </form>
                     </details>
-                    <form method="post" action="/requirements/{{ req.id }}/delete" onsubmit="return confirm('Delete this requirement?');">
-                      <button class="danger" type="submit">Delete</button>
+                    <form method="post" action="/requirements/{{ req.id }}/delete" data-confirm="Delete this requirement and its linked test cases?" data-confirm-tr="Bu gereksinim ve bağlı test senaryoları silinsin mi?" data-confirm-tone="danger">
+                      <button class="danger" type="submit" {% if not perms.manage_requirements %}disabled title="Requires PM, BA, or Admin role"{% endif %}>{{ icon('trash') }}Delete</button>
                     </form>
                   </div>
                 </div>
@@ -300,7 +435,7 @@
                     <input name="preconditions" placeholder="Preconditions (optional)" />
                     <input name="description" placeholder="Description (optional)" />
                     <textarea name="steps" rows="2" placeholder="Initial ordered steps (one per line, optional: Action | Expected Result)"></textarea>
-                    <div><button class="primary" type="submit">Add Test Case</button></div>
+                    <div><button class="primary" type="submit">{{ icon('plus') }}Add Test Case</button></div>
                   </form>
                 </details>
 
@@ -314,25 +449,36 @@
                       </div>
                       <div class="actions">
                         <form method="post" action="/tests/{{ tc.id }}/runs">
-                          <button class="primary" type="submit">▶ Run Test</button>
+                          <button class="primary" type="submit" {% if not perms.run_tests %}disabled title="Requires QA, PM, or Admin role"{% endif %}>{{ icon('play') }}Run Test</button>
                         </form>
                         <form method="post" action="/tests/{{ tc.id }}/copy">
-                          <button type="submit">Copy</button>
+                          <button type="submit" {% if not perms.manage_tests %}disabled title="Requires QA, PM, or Admin role"{% endif %}>{{ icon('copy') }}Copy</button>
                         </form>
-                        <details class="inline-edit">
-                          <summary>Edit</summary>
-                          <form method="post" action="/tests/{{ tc.id }}/edit" style="display:flex; flex-direction:column; gap:6px; margin-top:8px; min-width:260px;">
-                            <div class="actions">
-                              <input name="code" value="{{ tc.code }}" required style="width:90px;" />
-                              <input name="title" value="{{ tc.title }}" required style="flex:1;" />
+                        <details class="inline-edit" name="inline-edit">
+                          <summary>{{ icon('edit') }}Edit</summary>
+                          <form method="post" action="/tests/{{ tc.id }}/edit">
+                            <div class="edit-title">Edit Test Case</div>
+                            <div class="edit-row">
+                              <input name="code" value="{{ tc.code }}" required />
+                              <span class="edit-lbl">Code</span>
                             </div>
-                            <input name="preconditions" value="{{ tc.preconditions }}" placeholder="Preconditions" />
-                            <input name="description" value="{{ tc.description }}" placeholder="Description" />
-                            <div><button class="primary" type="submit">Save</button></div>
+                            <div class="edit-row">
+                              <input name="title" value="{{ tc.title }}" required />
+                              <span class="edit-lbl">Title</span>
+                            </div>
+                            <div class="edit-row">
+                              <input name="preconditions" value="{{ tc.preconditions }}" placeholder="Preconditions" />
+                              <span class="edit-lbl">Precond.</span>
+                            </div>
+                            <div class="edit-row">
+                              <input name="description" value="{{ tc.description }}" placeholder="Description" />
+                              <span class="edit-lbl">Description</span>
+                            </div>
+                            <div><button class="primary" type="submit">{{ icon('check') }}Save</button></div>
                           </form>
                         </details>
-                        <form method="post" action="/tests/{{ tc.id }}/delete" onsubmit="return confirm('Delete this test case?');">
-                          <button class="danger" type="submit">Delete</button>
+                        <form method="post" action="/tests/{{ tc.id }}/delete" data-confirm="Delete this test case and its execution history?" data-confirm-tr="Bu test senaryosu ve koşum geçmişi silinsin mi?" data-confirm-tone="danger">
+                          <button class="danger" type="submit" {% if not perms.manage_tests %}disabled title="Requires QA, PM, or Admin role"{% endif %}>{{ icon('trash') }}Delete</button>
                         </form>
                       </div>
                     </div>
@@ -354,22 +500,29 @@
                         <div class="actions">
                           <form method="post" action="/steps/{{ step.id }}/move">
                             <input type="hidden" name="direction" value="up" />
-                            <button type="submit" {% if loop.first %}disabled{% endif %} title="Move up">↑</button>
+                            <button type="submit" {% if loop.first %}disabled{% endif %} title="Move up">{{ icon('up') }}</button>
                           </form>
                           <form method="post" action="/steps/{{ step.id }}/move">
                             <input type="hidden" name="direction" value="down" />
-                            <button type="submit" {% if loop.last %}disabled{% endif %} title="Move down">↓</button>
+                            <button type="submit" {% if loop.last %}disabled{% endif %} title="Move down">{{ icon('down') }}</button>
                           </form>
-                          <details class="inline-edit">
-                            <summary>Edit</summary>
-                            <form class="inline" method="post" action="/steps/{{ step.id }}/edit">
-                              <input name="action" value="{{ step.action }}" required />
-                              <input name="expected_result" value="{{ step.expected_result }}" placeholder="Expected result" />
-                              <button class="primary" type="submit">Save</button>
+                          <details class="inline-edit" name="inline-edit">
+                            <summary>{{ icon('edit') }}Edit</summary>
+                            <form method="post" action="/steps/{{ step.id }}/edit">
+                              <div class="edit-title">Edit Test Step</div>
+                              <div class="edit-row">
+                                <input name="action" value="{{ step.action }}" required />
+                                <span class="edit-lbl">Action</span>
+                              </div>
+                              <div class="edit-row">
+                                <input name="expected_result" value="{{ step.expected_result }}" placeholder="Expected result" />
+                                <span class="edit-lbl">Expected</span>
+                              </div>
+                              <div><button class="primary" type="submit">{{ icon('check') }}Save</button></div>
                             </form>
                           </details>
                           <form method="post" action="/steps/{{ step.id }}/delete">
-                            <button class="danger" type="submit">Delete</button>
+                            <button class="danger" type="submit">{{ icon('trash') }}Delete</button>
                           </form>
                         </div>
                       </div>
@@ -380,7 +533,7 @@
                       <form class="inline" method="post" action="/tests/{{ tc.id }}/steps">
                         <input name="action" placeholder="Step action..." required style="flex:1;" />
                         <input name="expected_result" placeholder="Expected result (optional)" style="flex:1;" />
-                        <button class="primary" type="submit">Add Step</button>
+                        <button class="primary" type="submit">{{ icon('plus') }}Add Step</button>
                       </form>
                     </details>
 
@@ -405,9 +558,9 @@
                             </div>
                             <form class="actions" method="post" action="/step-results/{{ sr.id }}">
                               <input name="actual_result" value="{{ sr.actual_result }}" placeholder="Actual result / note" style="width:170px; padding:4px 8px; font-size:0.82rem;" />
-                              <button class="pass-btn" type="submit" name="status" value="passed">✓ Pass</button>
-                              <button class="fail-btn" type="submit" name="status" value="failed">✗ Fail</button>
-                              <button type="submit" name="status" value="not_run" title="Reset step">↺</button>
+                              <button class="pass-btn" type="submit" name="status" value="passed" {% if not perms.run_tests %}disabled{% endif %}>{{ icon('check') }}Pass</button>
+                              <button class="fail-btn" type="submit" name="status" value="failed" {% if not perms.run_tests %}disabled{% endif %}>{{ icon('x') }}Fail</button>
+                              <button type="submit" name="status" value="not_run" title="Reset step" {% if not perms.run_tests %}disabled{% endif %}>{{ icon('reset') }}</button>
                             </form>
                           </div>
                         {% else %}
@@ -453,8 +606,11 @@
         <div class="sprint-section">
           <div class="row-between">
             <div>
-              <h3 style="margin:0; font-size:1rem;">Sprints</h3>
-              <p class="hint">Group requirements into time-boxed iterations (Planned → Active → Completed → Archived) and open the Live Board for real-time QA tracking.</p>
+              <div class="section-eyebrow" style="margin:0 0 4px; padding-top:0; border-top:none;">
+                <span>Sprints &amp; Live Tracking</span>
+                <span class="section-count">{{ project.sprints|length }} sprint{{ '' if project.sprints|length == 1 else 's' }}</span>
+              </div>
+              <p class="hint" style="margin-top:0;">Group requirements into time-boxed iterations (Planned → Active → Completed → Archived) and open the Live Board for real-time QA tracking.</p>
             </div>
           </div>
           <details>
@@ -464,7 +620,7 @@
               <input name="goal" placeholder="Sprint goal (optional)" style="flex:1;" />
               <input name="start_date" type="date" title="Start date" />
               <input name="end_date" type="date" title="End date" />
-              <button class="primary" type="submit">Add Sprint</button>
+              <button class="primary" type="submit">{{ icon('plus') }}Add Sprint</button>
             </form>
           </details>
 
@@ -472,6 +628,7 @@
             <div class="sprint-box" id="sprint-{{ sprint.id }}">
               <div class="row-between">
                 <div>
+                  <span class="layer-tag sprint">Sprint</span>
                   <strong>{{ sprint.name }}</strong>
                   <span class="badge {{ sprint.state }}">{{ sprint.state|upper }}</span>
                   {% if sprint.start_date or sprint.end_date %}
@@ -486,41 +643,52 @@
                     <span class="badge verified">Verified: {{ ssum.verified }}</span>
                     <span class="badge failed">Failed: {{ ssum.failed }}</span>
                     <span class="badge waiting_for_tests">Waiting: {{ ssum.waiting_for_tests }}</span>
-                    <span class="badge planned">Verified: {{ ssum.verification_rate }}%</span>
+                    <span class="badge planned">Rate: {{ ssum.verification_rate }}%</span>
                   </div>
                 </div>
                 <div class="actions">
-                  <a class="btn-link" href="/sprints/{{ sprint.id }}/board">Live Board</a>
+                  <a class="btn-link" href="/sprints/{{ sprint.id }}/board">{{ icon('board') }}Live Board</a>
                   {% if sprint.state == 'planned' %}
                     <form method="post" action="/sprints/{{ sprint.id }}/state">
                       <input type="hidden" name="state" value="active" />
-                      <button class="primary" type="submit">Start Sprint</button>
+                      <button class="primary" type="submit">{{ icon('play') }}Start Sprint</button>
                     </form>
                   {% elif sprint.state == 'active' %}
                     <form method="post" action="/sprints/{{ sprint.id }}/state">
                       <input type="hidden" name="state" value="completed" />
-                      <button class="primary" type="submit">Complete Sprint</button>
+                      <button class="primary" type="submit">{{ icon('check') }}Complete Sprint</button>
                     </form>
                   {% elif sprint.state == 'completed' %}
                     <form method="post" action="/sprints/{{ sprint.id }}/state">
                       <input type="hidden" name="state" value="archived" />
-                      <button type="submit">Archive Sprint</button>
+                      <button type="submit">{{ icon('archive') }}Archive Sprint</button>
                     </form>
                   {% endif %}
-                  <details class="inline-edit">
-                    <summary>Edit</summary>
-                    <form method="post" action="/sprints/{{ sprint.id }}/edit" style="display:flex; flex-direction:column; gap:6px; min-width:260px;">
-                      <input name="name" value="{{ sprint.name }}" required />
-                      <input name="goal" value="{{ sprint.goal }}" placeholder="Sprint goal" />
-                      <div class="actions">
-                        <input name="start_date" type="date" value="{{ sprint.start_date }}" />
-                        <input name="end_date" type="date" value="{{ sprint.end_date }}" />
+                  <details class="inline-edit" name="inline-edit">
+                    <summary>{{ icon('edit') }}Edit</summary>
+                    <form method="post" action="/sprints/{{ sprint.id }}/edit">
+                      <div class="edit-title">Edit Sprint</div>
+                      <div class="edit-row">
+                        <input name="name" value="{{ sprint.name }}" required />
+                        <span class="edit-lbl">Name</span>
                       </div>
-                      <div><button class="primary" type="submit">Save</button></div>
+                      <div class="edit-row">
+                        <input name="goal" value="{{ sprint.goal }}" placeholder="Sprint goal" />
+                        <span class="edit-lbl">Goal</span>
+                      </div>
+                      <div class="edit-row">
+                        <input name="start_date" type="date" value="{{ sprint.start_date }}" />
+                        <span class="edit-lbl">Start Date</span>
+                      </div>
+                      <div class="edit-row">
+                        <input name="end_date" type="date" value="{{ sprint.end_date }}" />
+                        <span class="edit-lbl">End Date</span>
+                      </div>
+                      <div><button class="primary" type="submit">{{ icon('check') }}Save</button></div>
                     </form>
                   </details>
-                  <form method="post" action="/sprints/{{ sprint.id }}/delete" onsubmit="return confirm('Delete this sprint?');">
-                    <button class="danger" type="submit">Delete</button>
+                  <form method="post" action="/sprints/{{ sprint.id }}/delete" data-confirm="Delete this sprint? (Assigned requirements will stay in the backlog.)" data-confirm-tr="Bu sprint silinsin mi? (Atanan gereksinimler backlog'da korunur.)" data-confirm-tone="danger">
+                    <button class="danger" type="submit" {% if not perms.manage_sprints %}disabled title="Requires PM or Admin role"{% endif %}>{{ icon('trash') }}Delete</button>
                   </form>
                 </div>
               </div>
@@ -536,7 +704,7 @@
                         <span class="badge {{ req_statuses[link.requirement.id] }}">{{ req_statuses[link.requirement.id].replace('_', ' ')|upper }}</span>
                       </div>
                       <form method="post" action="/sprints/{{ sprint.id }}/requirements/{{ link.requirement.id }}/remove">
-                        <button class="danger" type="submit">Remove</button>
+                        <button class="danger" type="submit" {% if not perms.manage_sprints %}disabled title="Requires PM or Admin role"{% endif %}>{{ icon('trash') }}Remove</button>
                       </form>
                     </div>
                   {% endfor %}
@@ -559,7 +727,7 @@
                       <option value="{{ req_opt.id }}">{{ req_opt.code }} — {{ req_opt.title }}</option>
                     {% endfor %}
                   </select>
-                  <button class="primary" type="submit">+ Add to Sprint</button>
+                  <button class="primary" type="submit">{{ icon('plus') }}Add to Sprint</button>
                 </form>
               {% endif %}
             </div>
@@ -583,5 +751,125 @@
       </div>
     </footer>
   </div>
+
+  <aside class="side-rail left-rail" aria-label="System Status &amp; Runtime">
+    <div class="rail-card">
+      <div class="rail-eyebrow">System Services</div>
+      <div class="rail-title">Live Probes &amp; CI</div>
+      <div class="rail-list">
+        <a class="rail-row" href="/healthz" target="_blank" rel="noopener noreferrer" title="Open live /healthz probe">
+          <span class="rail-left"><span class="dot"></span><span>/healthz</span></span>
+          <span class="rail-pill">OK ↗</span>
+        </a>
+        <a class="rail-row" href="/readyz" target="_blank" rel="noopener noreferrer" title="Open live /readyz database probe">
+          <span class="rail-left"><span class="dot"></span><span>/readyz</span></span>
+          <span class="rail-pill">{{ runtime_info.db_latency_ms }}ms ↗</span>
+        </a>
+        <a class="rail-row" href="https://github.com/mcanerarslan/ceng413-project/actions" target="_blank" rel="noopener noreferrer" title="Open GitHub Actions CI pipeline">
+          <span class="rail-left"><span class="dot"></span><span>GitHub CI</span></span>
+          <span class="rail-pill">Actions ↗</span>
+        </a>
+        <a class="rail-row" href="https://vibehub-okan-university.atptech.services/projects/54d0b9ca-74d8-41ce-946c-4ac720d2417e" target="_blank" rel="noopener noreferrer" title="Open VibeHub Project">
+          <span class="rail-left"><span class="dot blue"></span><span>VibeHub</span></span>
+          <span class="rail-pill blue">Deploy ↗</span>
+        </a>
+        <a class="rail-row" href="https://github.com/mcanerarslan/ceng413-project" target="_blank" rel="noopener noreferrer" title="Open GitHub Repository &amp; README">
+          <span class="rail-left"><span class="dot indigo"></span><span>Repository</span></span>
+          <span class="rail-pill blue">GitHub ↗</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="rail-card">
+      <div class="rail-eyebrow">Runtime &amp; Security</div>
+      <div class="rail-title">Service Posture</div>
+      <div class="rail-list">
+        <div class="rail-row">
+          <span class="rail-left"><span class="dot"></span><span>Database</span></span>
+          <span class="rail-pill">{{ runtime_info.db_engine }}</span>
+        </div>
+        <div class="rail-row">
+          <span class="rail-left"><span class="dot"></span><span>Container</span></span>
+          <span class="rail-pill">{{ runtime_info.uid_label }}</span>
+        </div>
+        <div class="rail-row">
+          <span class="rail-left"><span class="dot blue"></span><span>Auth Guard</span></span>
+          <span class="rail-pill blue">{{ runtime_info.auth_label }}</span>
+        </div>
+        <div class="rail-row">
+          <span class="rail-left"><span class="dot indigo"></span><span>Python</span></span>
+          <span class="rail-pill slate">{{ runtime_info.python_version }}</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <aside class="side-rail right-rail" aria-label="Session &amp; Sprint Boards">
+    <div class="rail-card">
+      <div class="rail-eyebrow">Active Session</div>
+      <div class="rail-title">User &amp; Role</div>
+      <div class="session-email" title="{{ current_user }}">{{ current_user }}</div>
+      <div class="role-row">
+        <span class="role-pill role-{{ current_role }}">{{ current_role|upper }}</span>
+        <button type="button" class="help-circle" id="role-help-btn" data-role="{{ current_role }}" title="View role permissions" aria-label="View role permissions">?</button>
+      </div>
+      {% if can_switch_role %}
+        <div class="role-switch-label">Switch Role</div>
+        <div class="role-switch-grid">
+          {% for r in ['pm', 'ba', 'qa'] %}
+            <form method="post" action="/session/role" style="margin:0;">
+              <input type="hidden" name="role" value="{{ r }}" />
+              <button type="submit" class="role-opt {% if current_role == r %}active{% endif %}">{{ r|upper }}</button>
+            </form>
+          {% endfor %}
+        </div>
+      {% endif %}
+      {% if auth_enabled %}
+        <form method="post" action="/logout" style="margin-top:10px;">
+          <button type="submit" style="width:100%; justify-content:center;">{{ icon('logout') }}Sign Out</button>
+        </form>
+      {% endif %}
+    </div>
+
+    {% set all_open_sprints = [] %}
+    {% for p in projects %}
+      {% for sp in p.sprints %}
+        {% if sp.state != 'archived' %}
+          {% set _ = all_open_sprints.append(sp) %}
+        {% endif %}
+      {% endfor %}
+    {% endfor %}
+    {% if all_open_sprints %}
+      <div class="rail-card">
+        <div class="rail-eyebrow">Quick Boards</div>
+        <div class="rail-title">Sprint Boards</div>
+        <div class="rail-list">
+          {% for sp in all_open_sprints %}
+            <a class="rail-row" href="/sprints/{{ sp.id }}/board" title="Open Live Board for {{ sp.name }}" style="align-items:flex-start;">
+              <span class="rail-left" style="align-items:flex-start;">
+                <span class="dot {% if sp.state == 'planned' %}blue{% elif sp.state == 'completed' %}indigo{% endif %}" style="margin-top:5px;"></span>
+                <span style="line-height:1.35; word-break:break-word;">{{ sp.name }}</span>
+              </span>
+              <span class="rail-pill {% if sp.state == 'planned' %}blue{% endif %}">{{ sprint_summaries[sp.id].verification_rate }}% ↗</span>
+            </a>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </aside>
+  </div>
+  <script>
+    document.addEventListener("click", (e) => {
+      document.querySelectorAll("details.inline-edit[open]").forEach((el) => {
+        if (!el.contains(e.target)) el.removeAttribute("open");
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.querySelectorAll("details.inline-edit[open]").forEach((el) => el.removeAttribute("open"));
+      }
+    });
+  </script>
+  {% include "_widget.html" %}
 </body>
 </html>

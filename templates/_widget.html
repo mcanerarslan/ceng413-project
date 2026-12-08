@@ -1,0 +1,720 @@
+{% from "_icons.html" import icon -%}
+<style>
+  /* Dark theme palette */
+  html.dark { color-scheme: dark; }
+  html.dark body { background: #0b1220; color: #e2e8f0; }
+  html.dark .card, html.dark .login-card, html.dark .board-header, html.dark .kpi, html.dark .mini-kpi { background: #111c30; border-color: #26354d; color: #e2e8f0; }
+  html.dark .card.project-card, html.dark .board-header { border-top-color: #60a5fa; }
+  html.dark .kpi-navy { color: #93c5fd; }
+  html.dark .kpi-teal { color: #5eead4; }
+  html.dark .kpi-green { color: #4ade80; }
+  html.dark .kpi-red { color: #f87171; }
+  html.dark .kpi-amber { color: #fbbf24; }
+  html.dark .kpi-blue { color: #60a5fa; }
+  html.dark .sub, html.dark .muted, html.dark .hint, html.dark .col-desc, html.dark .team-footer, html.dark .team-note, html.dark .edit-lbl, html.dark .kpi-label, html.dark .mini-kpi-lbl { color: #94a3b8; }
+  html.dark .team-footer strong, html.dark .team-note strong { color: #e2e8f0; }
+  html.dark .team-footer, html.dark .team-note { border-top-color: #26354d; }
+  html.dark .guide-bar { background: #132340; border-color: #1e3a8a; color: #bfdbfe; }
+  html.dark .flash { background: #064e3b; border-color: #059669; color: #d1fae5; }
+  html.dark .section-eyebrow { color: #94a3b8; border-top-color: #26354d; }
+  html.dark .section-count { background: #1e293b; color: #cbd5e1; }
+  html.dark .layer-tag.project { background: #1e3a8a; color: #bfdbfe; }
+  html.dark .layer-tag.epic { background: #312e81; color: #c7d2fe; }
+  html.dark .layer-tag.sprint { background: #0c4a6e; color: #bae6fd; }
+  html.dark .badge.critical, html.dark .badge.failed { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+  html.dark .badge.high { background: rgba(249, 115, 22, 0.22); color: #fdba74; }
+  html.dark .badge.medium, html.dark .badge.planned { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
+  html.dark .badge.low, html.dark .badge.archived, html.dark .badge.not_run { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+  html.dark .badge.active, html.dark .badge.verified, html.dark .badge.passed { background: rgba(34, 197, 94, 0.22); color: #86efac; }
+  html.dark .badge.completed { background: rgba(139, 92, 246, 0.24); color: #ddd6fe; }
+  html.dark .badge.waiting_for_tests { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
+  html.dark .epic { background: #13223b; border-color: #1e3a8a; }
+  html.dark .epic.critical { background: #2c151c; border-color: #7f1d1d; border-left-color: #ef4444; }
+  html.dark .epic.high { background: #2b1d12; border-color: #7c2d12; border-left-color: #f97316; }
+  html.dark .epic.medium { background: #13223b; border-color: #1e3a8a; border-left-color: #3b82f6; }
+  html.dark .epic.low { background: #172033; border-color: #334155; border-left-color: #64748b; }
+  html.dark .req, html.dark .sprint-req-row, html.dark .req-card { background: #0f2928; border-color: #115e59; border-left-color: #14b8a6; }
+  html.dark .criteria { background: #0c1f1f; border-color: #134e4a; color: #cbd5e1; }
+  html.dark .tc-box, html.dark .tc-mini { background: #1a1e3d; border-color: #3730a3; border-left-color: #818cf8; }
+  html.dark .run-box { background: #0f172a; border-color: #334155; }
+  html.dark .run-step, html.dark .step-row, html.dark .step-mini { border-top-color: #26354d; }
+  html.dark .sprint-section { border-top-color: #334155; }
+  html.dark .sprint-box { background: #0e2438; border-color: #075985; border-left-color: #38bdf8; }
+  html.dark .col { background: #0f172a; border-color: #26354d; }
+  html.dark .col.waiting .col-head { color: #fbbf24; border-bottom-color: #f59e0b; }
+  html.dark .col.failed .col-head { color: #f87171; border-bottom-color: #ef4444; }
+  html.dark .col.verified .col-head { color: #4ade80; border-bottom-color: #22c55e; }
+  html.dark .code-chip { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+  html.dark input, html.dark select, html.dark textarea { background: #0b1220; border-color: #334155; color: #e2e8f0; }
+  html.dark input::placeholder, html.dark textarea::placeholder { color: #64748b; }
+  html.dark button, html.dark .btn-link, html.dark details.inline-edit summary { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+  html.dark button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  html.dark button.danger { background: #2a1419; border-color: #7f1d1d; color: #fca5a5; }
+  html.dark button.danger:hover { background: #3f1820; }
+  html.dark button.pass-btn { background: #064e3b; border-color: #059669; color: #a7f3d0; }
+  html.dark button.fail-btn { background: #450a0a; border-color: #991b1b; color: #fecaca; }
+  html.dark details.inline-edit[open] > form { background: #111c30; border-color: #334155; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55); }
+  html.dark .edit-title { color: #93c5fd; border-bottom-color: #26354d; }
+  html.dark details summary { color: #60a5fa; }
+  html.dark .btn-link { background: #172554; border-color: #1d4ed8; color: #93c5fd !important; }
+  html.dark a { color: #60a5fa !important; }
+  html.dark a.btn-board-top { color: #ffffff !important; background: #2563eb; border-color: #3b82f6; }
+  html.dark .rail-card { background: #111c30; border-color: #26354d; }
+  html.dark .rail-eyebrow { color: #94a3b8; }
+  html.dark .rail-title { color: #e2e8f0; }
+  html.dark .rail-row { background: #0f172a; border-color: #26354d; color: #e2e8f0 !important; }
+  html.dark a.rail-row:hover { background: #172554; border-color: #3b82f6; }
+  html.dark .rail-pill { background: rgba(34, 197, 94, 0.22); color: #86efac; }
+  html.dark .rail-pill.blue { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
+  html.dark .rail-pill.slate { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+  html.dark .session-email { background: #0f172a; border-color: #26354d; color: #e2e8f0; }
+  html.dark .role-pill.role-pm { background: rgba(59, 130, 246, 0.24); color: #93c5fd; }
+  html.dark .role-pill.role-ba { background: rgba(20, 184, 166, 0.24); color: #5eead4; }
+  html.dark .role-pill.role-qa { background: rgba(245, 158, 11, 0.24); color: #fde68a; }
+  html.dark .help-circle { background: #1e293b; border-color: #334155; color: #cbd5e1; }
+  html.dark .help-circle:hover { background: #172554; border-color: #60a5fa; color: #93c5fd; }
+  html.dark .role-switch-label { color: #94a3b8; }
+  html.dark .role-opt.active { background: #2563eb; border-color: #3b82f6; color: #fff; }
+  .perm-list { list-style: none; padding: 0; margin: 10px 0 14px; display: flex; flex-direction: column; gap: 6px; font-size: 0.84rem; }
+  .perm-list li { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 7px; }
+  .perm-list li.allow { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+  .perm-list li.deny { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+  html.dark .perm-list li.allow { background: rgba(16, 185, 129, 0.16); color: #a7f3d0; border-color: rgba(16, 185, 129, 0.35); }
+  html.dark .perm-list li.deny { background: rgba(239, 68, 68, 0.16); color: #fecaca; border-color: rgba(239, 68, 68, 0.35); }
+
+  /* Floating Bottom-Left Utility Widget */
+  .fab-wrap { position: fixed; left: 20px; bottom: 20px; z-index: 60; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 10px; }
+  .fab-main { width: 48px; height: 48px; border-radius: 50%; border: 2px solid #1e3a8a; background: #1e3a8a; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.25); padding: 0; transition: transform 0.2s ease, background 0.2s ease; }
+  .fab-main:hover { background: #2563eb; border-color: #2563eb; }
+  .fab-wrap.open .fab-main { transform: rotate(90deg); background: #2563eb; border-color: #2563eb; }
+  .fab-main .ico { width: 20px; height: 20px; }
+  .fab-menu { display: flex; flex-direction: column; gap: 10px; opacity: 0; transform: translateY(10px) scale(0.92); pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; }
+  .fab-wrap.open .fab-menu { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+  .fab-item { display: flex; align-items: center; gap: 8px; }
+  .fab-circle { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 5px 15px rgba(15, 23, 42, 0.18); padding: 0; font-weight: 800; font-size: 0.76rem; transition: transform 0.15s ease; }
+  .fab-circle:hover { transform: scale(1.07); }
+  .fab-circle .ico { width: 18px; height: 18px; }
+  .fab-circle.theme-btn { background: #0f172a; color: #facc15; border-color: #334155; }
+  .fab-circle.lang-btn { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
+  .fab-circle.demo-btn { background: #ecfdf5; color: #047857; border-color: #6ee7b7; }
+  .fab-circle.reset-btn { background: #fef2f2; color: #dc2626; border-color: #fca5a5; }
+  .fab-label { background: #0f172a; color: #fff; font-size: 0.75rem; font-weight: 700; padding: 4px 9px; border-radius: 999px; white-space: nowrap; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22); }
+  html.dark .fab-circle.theme-btn { background: #fef08a; color: #854d0e; border-color: #eab308; }
+  html.dark .fab-circle.lang-btn { background: #1e3a8a; color: #dbeafe; border-color: #3b82f6; }
+  html.dark .fab-circle.demo-btn { background: #065f46; color: #d1fae5; border-color: #10b981; }
+  html.dark .fab-circle.reset-btn { background: #7f1d1d; color: #fecaca; border-color: #ef4444; }
+  html.dark .fab-label { background: #1e293b; border: 1px solid #334155; color: #f1f5f9; }
+
+  /* Bottom-Right Stacked Toast Notifications */
+  .toast-stack { position: fixed; right: 20px; bottom: 20px; z-index: 65; display: flex; flex-direction: column; gap: 10px; width: 340px; max-width: calc(100vw - 96px); pointer-events: none; }
+  .toast { pointer-events: auto; position: relative; overflow: hidden; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin: 0; background: #ecfdf5; border: 1px solid #6ee7b7; border-left: 4px solid #059669; color: #065f46; border-radius: 10px; padding: 11px 12px 13px 13px; font-size: 0.85rem; font-weight: 600; box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16); animation: toast-in 0.24s ease-out; transition: opacity 0.28s ease, transform 0.28s ease, max-height 0.28s ease, padding 0.28s ease, margin 0.28s ease; max-height: 140px; }
+  .toast.hiding { opacity: 0; transform: translateX(24px); max-height: 0; padding-top: 0; padding-bottom: 0; margin: 0; border-width: 0; }
+  .toast-close { background: transparent !important; border: none !important; color: inherit; padding: 0 2px; font-size: 1rem; line-height: 1; opacity: 0.65; cursor: pointer; flex-shrink: 0; }
+  .toast-close:hover { opacity: 1; }
+  .toast-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: rgba(5, 150, 105, 0.55); transform-origin: left; animation: toast-timer var(--toast-ms, 4500ms) linear forwards; }
+  html.dark .toast { background: #064e3b; border-color: #10b981; border-left-color: #34d399; color: #d1fae5; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); }
+  html.dark .toast-bar { background: rgba(52, 211, 153, 0.7); }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+  /* Styled Confirmation Modal */
+  .modal-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 16px; }
+  .modal-backdrop.open { display: flex; }
+  .modal-card { width: 100%; max-width: 420px; background: #fff; border: 1px solid #cbd5e1; border-radius: 14px; padding: 20px 22px; box-shadow: 0 22px 50px rgba(15, 23, 42, 0.28); animation: modal-pop 0.18s ease-out; }
+  .modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .modal-ico { width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; background: #eff6ff; color: #2563eb; }
+  .modal-ico.danger { background: #fef2f2; color: #dc2626; }
+  .modal-ico .ico { width: 18px; height: 18px; }
+  .modal-title { font-size: 1rem; font-weight: 800; color: #0f172a; margin: 0; }
+  .modal-body { font-size: 0.88rem; color: #475569; line-height: 1.55; margin: 0 0 18px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .modal-btn { border-radius: 8px; padding: 7px 14px; font-weight: 700; font-size: 0.84rem; cursor: pointer; }
+  .modal-btn.confirm-danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+  .modal-btn.confirm-danger:hover { background: #b91c1c; }
+  html.dark .modal-card { background: #111c30; border-color: #334155; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); }
+  html.dark .modal-title { color: #f1f5f9; }
+  html.dark .modal-body { color: #cbd5e1; }
+  html.dark .modal-ico { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+  html.dark .modal-ico.danger { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+  @keyframes modal-pop { from { opacity: 0; transform: scale(0.95) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+</style>
+
+<div class="fab-wrap" id="ceng413-fab">
+  <button type="button" class="fab-main" id="fab-toggle" title="Quick Tools (Theme, Language, Demo)" aria-label="Quick Tools">
+    {{ icon('sliders') }}
+  </button>
+  <div class="fab-menu" id="fab-menu">
+    <div class="fab-item">
+      <button type="button" class="fab-circle theme-btn" id="fab-theme" title="Toggle Dark / Light Theme">
+        <span id="fab-theme-moon">{{ icon('moon') }}</span>
+        <span id="fab-theme-sun" style="display:none;">{{ icon('sun') }}</span>
+      </button>
+      <span class="fab-label" id="fab-theme-label">Dark Mode</span>
+    </div>
+    <div class="fab-item">
+      <button type="button" class="fab-circle lang-btn" id="fab-lang" title="Switch Language (EN / TR)">
+        <span id="fab-lang-code">TR</span>
+      </button>
+      <span class="fab-label" id="fab-lang-label">Türkçe</span>
+    </div>
+    {% if (show_demo_seed is not defined or show_demo_seed) and (perms is not defined or perms.manage_demo) %}
+      <form
+        class="fab-item"
+        id="fab-demo-form"
+        method="post"
+        action="/demo/seed"
+        data-confirm="Load the sample demo project? (Campus Portal with 2 epics, 3 requirements, test runs, and an active sprint)"
+        data-confirm-tr="Örnek demo projesi yüklensin mi? (2 epic, 3 gereksinim, test koşumları ve aktif sprint içeren Campus Portal)"
+        data-confirm-tone="primary"
+        style="margin:0;"
+      >
+        <button type="submit" class="fab-circle demo-btn" title="Auto-load sample demo project">
+          {{ icon('sparkles') }}
+        </button>
+        <span class="fab-label" id="fab-demo-label">Load Demo Data</span>
+      </form>
+      <form
+        class="fab-item"
+        id="fab-reset-form"
+        method="post"
+        action="/demo/reset"
+        data-confirm="Reset the entire workspace? This permanently deletes ALL projects, epics, requirements, test cases, sprints, and execution history."
+        data-confirm-tr="Tüm sistem sıfırlansın mı? Bu işlem TÜM projeleri, epic'leri, gereksinimleri, test senaryolarını, sprintleri ve koşum geçmişini kalıcı olarak siler."
+        data-confirm-tone="danger"
+        style="margin:0;"
+      >
+        <button type="submit" class="fab-circle reset-btn" title="Reset all workspace data">
+          {{ icon('trash') }}
+        </button>
+        <span class="fab-label" id="fab-reset-label">Reset All Data</span>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="modal-backdrop" id="ceng413-modal" role="dialog" aria-modal="true" aria-labelledby="ceng413-modal-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div class="modal-ico" id="ceng413-modal-ico">
+        <span id="modal-ico-primary">{{ icon('sparkles') }}</span>
+        <span id="modal-ico-danger" style="display:none;">{{ icon('trash') }}</span>
+      </div>
+      <h3 class="modal-title" id="ceng413-modal-title">Confirm Action</h3>
+    </div>
+    <p class="modal-body" id="ceng413-modal-body"></p>
+    <div class="modal-actions">
+      <button type="button" class="modal-btn" id="ceng413-modal-cancel">Cancel</button>
+      <button type="button" class="modal-btn primary" id="ceng413-modal-ok">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="ceng413-role-modal" role="dialog" aria-modal="true" aria-labelledby="role-modal-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div class="modal-ico">?</div>
+      <h3 class="modal-title" id="role-modal-title">Role Permissions</h3>
+    </div>
+    <p class="modal-body" id="role-modal-desc" style="margin-bottom:8px;"></p>
+    <ul class="perm-list" id="role-modal-list"></ul>
+    <div class="modal-actions">
+      <button type="button" class="modal-btn primary" id="role-modal-close">OK</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const fab = document.getElementById("ceng413-fab");
+    const toggleBtn = document.getElementById("fab-toggle");
+    const themeBtn = document.getElementById("fab-theme");
+    const langBtn = document.getElementById("fab-lang");
+    const moonEl = document.getElementById("fab-theme-moon");
+    const sunEl = document.getElementById("fab-theme-sun");
+    const themeLbl = document.getElementById("fab-theme-label");
+    const langCode = document.getElementById("fab-lang-code");
+    const langLbl = document.getElementById("fab-lang-label");
+    const demoLbl = document.getElementById("fab-demo-label");
+    const resetLbl = document.getElementById("fab-reset-label");
+
+    const TR_MAP = {
+      "Requirements, Sprints & Tests Tracker": "Gereksinim, Sprint ve Test Takip Sistemi",
+      "Okan University · Computer Engineering · CENG413 Term Project · Group 34": "Okan Üniversitesi · Bilgisayar Mühendisliği · CENG413 Dönem Projesi · Grup 34",
+      "Okan University · CENG413 Term Project · Group 34": "Okan Üniversitesi · CENG413 Dönem Projesi · Grup 34",
+      "Track projects, prioritized epics, functional requirements, test cases, and live sprint verification in one place.": "Projeleri, öncelikli epic'leri, fonksiyonel gereksinimleri, test senaryolarını ve canlı sprint doğrulamasını tek yerden yönetin.",
+      "Traceability workflow:": "İzlenebilirlik akışı:",
+      "Project → Prioritized Epic → Functional Requirement → Test Case & Ordered Steps → Sprint → Live Board.": "Proje → Öncelikli Epic → Fonksiyonel Gereksinim → Test Senaryosu ve Sıralı Adımlar → Sprint → Canlı Pano.",
+      "Live status rules:": "Canlı durum kuralları:",
+      "Any failed step marks the test and requirement as": "Herhangi bir başarısız adım testi ve gereksinimi",
+      "; passing all steps across all linked tests marks the requirement as": "olarak işaretler; bağlı tüm testlerin tüm adımlarının geçmesi gereksinimi",
+      "; otherwise it remains": "yapar; aksi durumda",
+      "Create Project": "Proje Oluştur",
+      "Start a new product workspace. Completed projects can be archived anytime without deleting records.": "Yeni bir ürün çalışma alanı başlatın. Tamamlanan projeleri kayıt kaybetmeden istediğiniz zaman arşivleyebilirsiniz.",
+      "Show archived projects": "Arşivlenmiş projeleri göster",
+      "Hide archived projects": "Arşivlenmiş projeleri gizle",
+      "Add Project": "Proje Ekle",
+      "Filter Requirements": "Gereksinimleri Filtrele",
+      "Search by requirement code, title, or acceptance criteria, or narrow by epic and priority.": "Gereksinim kodu, başlık veya kabul kriterine göre arayın ya da epic ve önceliğe göre daraltın.",
+      "All Epics": "Tüm Epic'ler",
+      "All Priorities": "Tüm Öncelikler",
+      "Critical": "Kritik",
+      "High": "Yüksek",
+      "Medium": "Orta",
+      "Low": "Düşük",
+      "CRITICAL": "KRİTİK",
+      "HIGH": "YÜKSEK",
+      "MEDIUM": "ORTA",
+      "LOW": "DÜŞÜK",
+      "Archived": "Arşivli",
+      "ARCHIVED": "ARŞİVLİ",
+      "PLANNED": "PLANLANDI",
+      "ACTIVE": "AKTİF",
+      "COMPLETED": "TAMAMLANDI",
+      "VERIFIED": "DOĞRULANDI",
+      "PASSED": "GEÇTİ",
+      "FAILED": "BAŞARISIZ",
+      "WAITING FOR TESTS": "TEST BEKLİYOR",
+      "NOT RUN": "ÇALIŞTIRILMADI",
+      "Filter": "Filtrele",
+      "Reset": "Sıfırla",
+      "Projects": "Projeler",
+      "Reqs": "Gereksinim",
+      "Verified": "Doğrulandı",
+      "Failed": "Başarısız",
+      "Project": "Proje",
+      "Epic": "Epic",
+      "Sprint": "Sprint",
+      "Epics & Requirements": "Epic'ler ve Gereksinimler",
+      "Sprints & Live Tracking": "Sprintler ve Canlı Takip",
+      "Group requirements into time-boxed iterations (Planned → Active → Completed → Archived) and open the Live Board for real-time QA tracking.": "Gereksinimleri zaman kutulu sprintlerde gruplayın (Planlandı → Aktif → Tamamlandı → Arşiv) ve gerçek zamanlı QA takibi için Canlı Pano'yu açın.",
+      "+ Add prioritized epic": "+ Öncelikli epic ekle",
+      "Add Epic": "Epic Ekle",
+      "+ Add requirement": "+ Gereksinim ekle",
+      "Add Requirement": "Gereksinim Ekle",
+      "+ Add test case": "+ Test senaryosu ekle",
+      "Add Test Case": "Test Senaryosu Ekle",
+      "+ Add step": "+ Adım ekle",
+      "Add Step": "Adım Ekle",
+      "+ Add sprint": "+ Sprint ekle",
+      "Add Sprint": "Sprint Ekle",
+      "Add to Sprint": "Sprint'e Ekle",
+      "Edit": "Düzenle",
+      "Save": "Kaydet",
+      "Archive": "Arşivle",
+      "Restore": "Geri Al",
+      "Delete": "Sil",
+      "Remove": "Çıkar",
+      "Copy": "Kopyala",
+      "Run Test": "Testi Çalıştır",
+      "Run": "Çalıştır",
+      "Pass": "Geçti",
+      "Fail": "Kaldı",
+      "Live Board": "Canlı Pano",
+      "Start Sprint": "Sprint'i Başlat",
+      "Complete Sprint": "Sprint'i Tamamla",
+      "Archive Sprint": "Sprint'i Arşivle",
+      "Sign Out": "Çıkış Yap",
+      "Sign In": "Giriş Yap",
+      "Team Sign In": "Takım Girişi",
+      "Team Email": "Takım E-postası",
+      "Password": "Parola",
+      "Sign in with your team credentials to manage projects, prioritized epics, requirements, sprints, and live QA test runs.": "Projeleri, epic'leri, gereksinimleri, sprintleri ve canlı QA test koşumlarını yönetmek için takım bilgilerinizle giriş yapın.",
+      "Back to Projects": "Projelere Dön",
+      "Live verification board — marking any test step below immediately updates the test, requirement, and sprint status.": "Canlı doğrulama panosu — aşağıda herhangi bir test adımını işaretlediğinizde test, gereksinim ve sprint durumu anında güncellenir.",
+      "Total Requirements": "Toplam Gereksinim",
+      "Waiting for Tests": "Test Bekliyor",
+      "Waiting for tests": "Test Bekliyor",
+      "Verification Rate": "Doğrulama Oranı",
+      "No linked test cases yet or some steps have not been run.": "Henüz bağlı test yok veya bazı adımlar çalıştırılmadı.",
+      "At least one linked test case has a failed step.": "Bağlı en az bir test senaryosunda başarısız adım var.",
+      "All linked test cases have passed every step.": "Bağlı tüm test senaryoları her adımdan geçti.",
+      "No requirements in this column.": "Bu sütunda gereksinim yok.",
+      "No projects yet. Create your first project above.": "Henüz proje yok. Yukarıdan ilk projenizi oluşturun.",
+      "No epics yet.": "Henüz epic yok.",
+      "No sprints yet.": "Henüz sprint yok.",
+      "No requirements assigned to this sprint yet.": "Bu sprint'e henüz gereksinim atanmadı.",
+      "No requirements match the current filter.": "Mevcut filtreyle eşleşen gereksinim bulunamadı.",
+      "No test cases linked yet.": "Henüz bağlı test senaryosu yok.",
+      "Add steps to this test case and start a new run to record results.": "Sonuç kaydetmek için bu test senaryosuna adım ekleyin ve yeni bir koşum başlatın.",
+      "Edit Project": "Projeyi Düzenle",
+      "Edit Epic": "Epic'i Düzenle",
+      "Edit Requirement": "Gereksinimi Düzenle",
+      "Edit Test Case": "Test Senaryosunu Düzenle",
+      "Edit Test Step": "Test Adımını Düzenle",
+      "Edit Sprint": "Sprint'i Düzenle",
+      "Name": "Ad",
+      "Title": "Başlık",
+      "Description": "Açıklama",
+      "Priority": "Öncelik",
+      "Rank": "Sıra",
+      "Code": "Kod",
+      "Criteria": "Kriter",
+      "Precond.": "Ön Koşul",
+      "Action": "Adım",
+      "Expected": "Beklenen",
+      "Goal": "Hedef",
+      "Start Date": "Başlangıç",
+      "End Date": "Bitiş",
+      "Acceptance Criteria": "Kabul Kriterleri",
+      "Preconditions:": "Ön Koşullar:",
+      "Select requirement to add to sprint...": "Sprint'e eklenecek gereksinimi seçin...",
+      "CENG413 · Group 34": "CENG413 · Grup 34",
+      "· Okan University Computer Engineering": "· Okan Üniversitesi Bilgisayar Mühendisliği",
+      "GitHub Repository:": "GitHub Deposu:",
+      "Group 34 Team:": "Grup 34 Ekibi:",
+      "Project created.": "Proje oluşturuldu.",
+      "Project updated.": "Proje güncellendi.",
+      "Project archived.": "Proje arşivlendi.",
+      "Project restored.": "Proje geri alındı.",
+      "Project deleted.": "Proje silindi.",
+      "Epic created.": "Epic oluşturuldu.",
+      "Epic updated.": "Epic güncellendi.",
+      "Epic deleted.": "Epic silindi.",
+      "Requirement updated.": "Gereksinim güncellendi.",
+      "Requirement deleted.": "Gereksinim silindi.",
+      "Test case updated.": "Test senaryosu güncellendi.",
+      "Test case deleted.": "Test senaryosu silindi.",
+      "Test step added.": "Test adımı eklendi.",
+      "Test step updated.": "Test adımı güncellendi.",
+      "Step order updated.": "Adım sırası güncellendi.",
+      "Test step deleted.": "Test adımı silindi.",
+      "Sprint created.": "Sprint oluşturuldu.",
+      "Sprint updated.": "Sprint güncellendi.",
+      "Sprint deleted.": "Sprint silindi.",
+      "Demo project is already loaded.": "Demo projesi zaten yüklü.",
+      "Sample demo project loaded with active sprint and live test runs.": "Örnek demo projesi, aktif sprint ve canlı test koşumlarıyla yüklendi.",
+      "All workspace data cleared.": "Tüm sistem verileri sıfırlandı.",
+      "System Services": "Sistem Servisleri",
+      "Live Probes & CI": "Canlı Problar & CI",
+      "Runtime & Security": "Çalışma Ortamı",
+      "Service Posture": "Servis Durumu",
+      "Database": "Veritabanı",
+      "Container": "Konteyner",
+      "Auth Guard": "Giriş Koruması",
+      "Active": "Aktif",
+      "Local": "Yerel",
+      "Group 34": "Grup 34",
+      "Active Session": "Aktif Oturum",
+      "User & Role": "Kullanıcı & Rol",
+      "Switch Role": "Rol Değiştir",
+      "Quick Boards": "Hızlı Panolar",
+      "Sprint Boards": "Sprint Panoları",
+      "Repository": "Depo"
+    };
+
+    const PLACEHOLDER_TR = {
+      "Project name (e.g., Campus Portal)": "Proje adı (ör. Kampüs Portalı)",
+      "Short description (optional)": "Kısa açıklama (isteğe bağlı)",
+      "Filter requirements by code, title, criteria...": "Gereksinim kodu, başlık veya kritere göre ara...",
+      "Description": "Açıklama",
+      "Description (optional)": "Açıklama (isteğe bağlı)",
+      "Epic title (e.g., User Authentication)": "Epic başlığı (ör. Kullanıcı Girişi)",
+      "Rank": "Sıra",
+      "Code (auto)": "Kod (otomatik)",
+      "Requirement title (e.g., User can reset password)": "Gereksinim başlığı (ör. Şifre sıfırlama)",
+      "Acceptance criteria (optional)": "Kabul kriterleri (isteğe bağlı)",
+      "Acceptance criteria": "Kabul kriterleri",
+      "Test case title (e.g., Valid password login)": "Test senaryosu başlığı (ör. Geçerli giriş)",
+      "Preconditions (optional)": "Ön koşullar (isteğe bağlı)",
+      "Preconditions": "Ön koşullar",
+      "Initial ordered steps (one per line, optional: Action | Expected Result)": "Başlangıç adımları (satır başına 1 adım, isteğe bağlı: Adım | Beklenen Sonuç)",
+      "Step action...": "Test adımı...",
+      "Expected result (optional)": "Beklenen sonuç (isteğe bağlı)",
+      "Expected result": "Beklenen sonuç",
+      "Actual result / note": "Gerçekleşen sonuç / not",
+      "Note": "Not",
+      "Sprint name (e.g., Sprint 1)": "Sprint adı (ör. Sprint 1)",
+      "Sprint goal (optional)": "Sprint hedefi (isteğe bağlı)",
+      "Sprint goal": "Sprint hedefi",
+      "name@example.com": "isim@ornek.com"
+    };
+
+    const EN_MAP = {};
+    Object.keys(TR_MAP).forEach((k) => { EN_MAP[TR_MAP[k]] = k; });
+    const PLACEHOLDER_EN = {};
+    Object.keys(PLACEHOLDER_TR).forEach((k) => { PLACEHOLDER_EN[PLACEHOLDER_TR[k]] = k; });
+
+    function translateDynamic(text, targetLang) {
+      if (targetLang === "tr") {
+        return text
+          .replace(/^Live Board · /, "Canlı Pano · ")
+          .replace(/^Total: (\d+)$/, "Toplam: $1")
+          .replace(/^Verified: (\d+)$/, "Doğrulandı: $1")
+          .replace(/^Failed: (\d+)$/, "Başarısız: $1")
+          .replace(/^Waiting: (\d+)$/, "Bekleyen: $1")
+          .replace(/^Rate: (\d+)%$/, "Oran: %$1")
+          .replace(/^(\d+) tests?$/, "$1 test")
+          .replace(/^(\d+) epics?$/, "$1 epic")
+          .replace(/^(\d+) sprints?$/, "$1 sprint")
+          .replace(/^Step (\d+):$/, "Adım $1:")
+          .replace(/^→ Expected: /, "→ Beklenen: ")
+          .replace(/^Run #(\d+)$/, "Koşum #$1")
+          .replace(/^· Note: /, "· Not: ")
+          .replace(/^Execution History \((\d+) runs?\)$/, "Koşum Geçmişi ($1 koşum)")
+          .replace(/^Step (\d+): $/, "Adım $1: ");
+      }
+      return text
+        .replace(/^Canlı Pano · /, "Live Board · ")
+        .replace(/^Toplam: (\d+)$/, "Total: $1")
+        .replace(/^Doğrulandı: (\d+)$/, "Verified: $1")
+        .replace(/^Başarısız: (\d+)$/, "Failed: $1")
+        .replace(/^Bekleyen: (\d+)$/, "Waiting: $1")
+        .replace(/^Oran: %(\d+)$/, "Rate: $1%")
+        .replace(/^(\d+) test$/, (_, n) => n === "1" ? "1 test" : `${n} tests`)
+        .replace(/^(\d+) epic$/, (_, n) => n === "1" ? "1 epic" : `${n} epics`)
+        .replace(/^(\d+) sprint$/, (_, n) => n === "1" ? "1 sprint" : `${n} sprints`)
+        .replace(/^Adım (\d+):$/, "Step $1:")
+        .replace(/^→ Beklenen: /, "→ Expected: ")
+        .replace(/^Koşum #(\d+)$/, "Run #$1")
+        .replace(/^· Not: /, "· Note: ")
+        .replace(/^Koşum Geçmişi \((\d+) koşum\)$/, (_, n) => n === "1" ? "Execution History (1 run)" : `Execution History (${n} runs)`)
+        .replace(/^Adım (\d+): $/, "Step $1: ");
+    }
+
+    function applyTheme(theme) {
+      const isDark = theme === "dark";
+      document.documentElement.classList.toggle("dark", isDark);
+      localStorage.setItem("ceng413_theme", isDark ? "dark" : "light");
+      moonEl.style.display = isDark ? "none" : "inline-flex";
+      sunEl.style.display = isDark ? "inline-flex" : "none";
+      const curLang = localStorage.getItem("ceng413_lang") || "en";
+      themeLbl.textContent = isDark
+        ? (curLang === "tr" ? "Gündüz Modu" : "Light Mode")
+        : (curLang === "tr" ? "Gece Modu" : "Dark Mode");
+    }
+
+    function translateTree(targetLang) {
+      const map = targetLang === "tr" ? TR_MAP : EN_MAP;
+      const phMap = targetLang === "tr" ? PLACEHOLDER_TR : PLACEHOLDER_EN;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (!node.parentElement || node.parentElement.closest("#ceng413-fab") || node.parentElement.tagName === "SCRIPT" || node.parentElement.tagName === "STYLE") {
+          continue;
+        }
+        const trimmed = node.nodeValue.trim();
+        if (!trimmed) continue;
+        if (Object.prototype.hasOwnProperty.call(map, trimmed)) {
+          node.nodeValue = node.nodeValue.replace(trimmed, map[trimmed]);
+        } else {
+          const dyn = translateDynamic(trimmed, targetLang);
+          if (dyn !== trimmed) {
+            node.nodeValue = node.nodeValue.replace(trimmed, dyn);
+          }
+        }
+      }
+      document.querySelectorAll("input[placeholder], textarea[placeholder]").forEach((el) => {
+        const curPh = el.getAttribute("placeholder");
+        if (curPh && Object.prototype.hasOwnProperty.call(phMap, curPh)) {
+          el.setAttribute("placeholder", phMap[curPh]);
+        }
+      });
+      localStorage.setItem("ceng413_lang", targetLang);
+      langCode.textContent = targetLang === "tr" ? "EN" : "TR";
+      langLbl.textContent = targetLang === "tr" ? "English" : "Türkçe";
+      if (demoLbl) {
+        demoLbl.textContent = targetLang === "tr" ? "Demo Verisi Yükle" : "Load Demo Data";
+      }
+      if (resetLbl) {
+        resetLbl.textContent = targetLang === "tr" ? "Sistemi Sıfırla" : "Reset All Data";
+      }
+      applyTheme(localStorage.getItem("ceng413_theme") || "light");
+    }
+
+    toggleBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      fab.classList.toggle("open");
+    });
+
+    themeBtn.addEventListener("click", () => {
+      const next = document.documentElement.classList.contains("dark") ? "light" : "dark";
+      applyTheme(next);
+    });
+
+    langBtn.addEventListener("click", () => {
+      const cur = localStorage.getItem("ceng413_lang") || "en";
+      translateTree(cur === "tr" ? "en" : "tr");
+    });
+
+    const modal = document.getElementById("ceng413-modal");
+    const modalIco = document.getElementById("ceng413-modal-ico");
+    const modalIcoPrimary = document.getElementById("modal-ico-primary");
+    const modalIcoDanger = document.getElementById("modal-ico-danger");
+    const modalTitle = document.getElementById("ceng413-modal-title");
+    const modalBody = document.getElementById("ceng413-modal-body");
+    const modalCancel = document.getElementById("ceng413-modal-cancel");
+    const modalOk = document.getElementById("ceng413-modal-ok");
+    let pendingForm = null;
+
+    function closeModal() {
+      modal.classList.remove("open");
+      pendingForm = null;
+    }
+
+    document.addEventListener("submit", (e) => {
+      const form = e.target;
+      if (!form || !form.dataset || !form.dataset.confirm) return;
+      e.preventDefault();
+      pendingForm = form;
+      const cur = localStorage.getItem("ceng413_lang") || "en";
+      const isDanger = form.dataset.confirmTone === "danger";
+      modalIco.classList.toggle("danger", isDanger);
+      modalIcoPrimary.style.display = isDanger ? "none" : "inline-flex";
+      modalIcoDanger.style.display = isDanger ? "inline-flex" : "none";
+      modalTitle.textContent = isDanger
+        ? (cur === "tr" ? "Silme Onayı" : "Confirm Deletion")
+        : (cur === "tr" ? "İşlemi Onayla" : "Confirm Action");
+      modalBody.textContent = (cur === "tr" && form.dataset.confirmTr)
+        ? form.dataset.confirmTr
+        : form.dataset.confirm;
+      modalCancel.textContent = cur === "tr" ? "İptal" : "Cancel";
+      modalOk.textContent = isDanger
+        ? (cur === "tr" ? "Sil" : "Delete")
+        : (cur === "tr" ? "Onayla" : "Confirm");
+      modalOk.className = isDanger ? "modal-btn confirm-danger" : "modal-btn primary";
+      fab.classList.remove("open");
+      modal.classList.add("open");
+      modalOk.focus();
+    });
+
+    modalCancel.addEventListener("click", closeModal);
+    modalOk.addEventListener("click", () => {
+      const target = pendingForm;
+      closeModal();
+      if (target) target.submit();
+    });
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    const roleModal = document.getElementById("ceng413-role-modal");
+    const roleHelpBtn = document.getElementById("role-help-btn");
+    const roleModalTitle = document.getElementById("role-modal-title");
+    const roleModalDesc = document.getElementById("role-modal-desc");
+    const roleModalList = document.getElementById("role-modal-list");
+    const roleModalClose = document.getElementById("role-modal-close");
+
+    const ROLE_INFO = {
+      pm: {
+        en: {
+          title: "PM — Manager / Product Manager",
+          desc: "Manages projects, prioritized epics, sprints, requirements, and live verification.",
+          items: [
+            [true, "Create, edit, archive, and delete Projects, Epics, Requirements, and Sprints"],
+            [true, "Manage Test Cases, run live QA executions, and load/reset demo data"]
+          ]
+        },
+        tr: {
+          title: "PM — Proje Yöneticisi",
+          desc: "Projeleri, öncelikli epic'leri, sprintleri ve canlı doğrulama sürecini yönetir.",
+          items: [
+            [true, "Proje, Epic, Gereksinim ve Sprint oluşturma, düzenleme, arşivleme ve silme"],
+            [true, "Test senaryoları, canlı test koşumları ve demo/sıfırlama yönetimi"]
+          ]
+        }
+      },
+      ba: {
+        en: {
+          title: "BA — Business Analyst",
+          desc: "Writes and maintains prioritized epics, functional requirements, and acceptance criteria.",
+          items: [
+            [true, "Create, edit, and delete Epics and Functional Requirements"],
+            [false, "Cannot create, archive, or delete Projects or Sprints (HTTP 403)"],
+            [false, "Cannot run tests or reset workspace data (HTTP 403)"]
+          ]
+        },
+        tr: {
+          title: "BA — İş Analisti",
+          desc: "Epic'leri, fonksiyonel gereksinimleri ve kabul kriterlerini yazar ve güncel tutar.",
+          items: [
+            [true, "Epic ve Fonksiyonel Gereksinim ekleme, düzenleme ve silme"],
+            [false, "Proje veya Sprint oluşturamaz / arşivleyemez / silemez (HTTP 403)"],
+            [false, "Test koşumu yapamaz ve sistemi sıfırlayamaz (HTTP 403)"]
+          ]
+        }
+      },
+      qa: {
+        en: {
+          title: "QA — Quality Assurance Analyst",
+          desc: "Authors test cases & ordered steps, runs executions, and records live step outcomes.",
+          items: [
+            [true, "Create, edit, copy, reorder, and delete Test Cases & Steps"],
+            [true, "Start Test Runs and mark steps Pass / Fail / Reset on Live Board"],
+            [false, "Cannot create, edit, or delete Projects, Epics, Requirements, or Sprints (HTTP 403)"],
+            [false, "Cannot load demo data or reset workspace (HTTP 403)"]
+          ]
+        },
+        tr: {
+          title: "QA — Test ve Kalite Analisti",
+          desc: "Test senaryoları ve adımları yazar, test koşumlarını başlatır ve sonuçları kaydeder.",
+          items: [
+            [true, "Test Senaryosu ve adım ekleme, düzenleme, kopyalama, sıralama ve silme"],
+            [true, "Test koşumu başlatma ve Canlı Pano'da Geçti / Kaldı işaretleme"],
+            [false, "Proje, Epic, Gereksinim veya Sprint ekleyemez / düzenleyemez / silemez (HTTP 403)"],
+            [false, "Demo verisi yükleyemez ve sistemi sıfırlayamaz (HTTP 403)"]
+          ]
+        }
+      }
+    };
+
+    function closeRoleModal() {
+      roleModal.classList.remove("open");
+    }
+
+    if (roleHelpBtn) {
+      roleHelpBtn.addEventListener("click", () => {
+        const role = (roleHelpBtn.dataset.role || "qa").toLowerCase();
+        const cur = localStorage.getItem("ceng413_lang") || "en";
+        const info = (ROLE_INFO[role] || ROLE_INFO.qa)[cur === "tr" ? "tr" : "en"];
+        roleModalTitle.textContent = info.title;
+        roleModalDesc.textContent = info.desc;
+        roleModalList.innerHTML = "";
+        info.items.forEach(([allowed, text]) => {
+          const li = document.createElement("li");
+          li.className = allowed ? "allow" : "deny";
+          li.textContent = (allowed ? "✓ " : "✗ ") + text;
+          roleModalList.appendChild(li);
+        });
+        roleModalClose.textContent = cur === "tr" ? "Kapat" : "Close";
+        roleModal.classList.add("open");
+      });
+    }
+    roleModalClose.addEventListener("click", closeRoleModal);
+    roleModal.addEventListener("click", (e) => {
+      if (e.target === roleModal) closeRoleModal();
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!fab.contains(e.target)) fab.classList.remove("open");
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        fab.classList.remove("open");
+        closeModal();
+        closeRoleModal();
+      }
+    });
+
+    applyTheme(localStorage.getItem("ceng413_theme") || "light");
+    const savedLang = localStorage.getItem("ceng413_lang") || "en";
+    if (savedLang === "tr") {
+      translateTree("tr");
+    }
+
+    const toasts = Array.from(document.querySelectorAll(".toast-stack .toast"));
+    toasts.forEach((toast, idx) => {
+      const duration = 4500 + idx * 700;
+      toast.style.setProperty("--toast-ms", duration + "ms");
+      let dismissed = false;
+      const dismiss = () => {
+        if (dismissed) return;
+        dismissed = true;
+        toast.classList.add("hiding");
+        window.setTimeout(() => toast.remove(), 300);
+      };
+      const closeBtn = toast.querySelector(".toast-close");
+      if (closeBtn) closeBtn.addEventListener("click", dismiss);
+      window.setTimeout(dismiss, duration);
+    });
+  })();
+</script>

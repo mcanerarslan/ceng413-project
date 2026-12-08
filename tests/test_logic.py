@@ -4,10 +4,12 @@ from __future__ import annotations
 import pytest
 
 from logic import (
+    can_perform,
     can_transition_sprint,
     derive_requirement_status,
     derive_sprint_summary,
     derive_test_status,
+    normalize_role,
     normalize_step_status,
 )
 
@@ -86,3 +88,24 @@ def test_normalize_step_status_handles_invalid_values():
     assert normalize_step_status(" failed ") == "failed"
     assert normalize_step_status("unknown") == "not_run"
     assert normalize_step_status(None) == "not_run"
+
+
+def test_role_permissions_matrix():
+    assert normalize_role("ADMIN") == "pm"
+    assert normalize_role("member") == "pm"
+    assert normalize_role("invalid") == "qa"
+
+    assert can_perform("pm", "manage_projects") is True
+    assert can_perform("pm", "manage_sprints") is True
+    assert can_perform("pm", "manage_demo") is True
+
+    assert can_perform("ba", "manage_requirements") is True
+    assert can_perform("ba", "manage_epics") is True
+    assert can_perform("ba", "manage_projects") is False
+    assert can_perform("ba", "run_tests") is False
+
+    assert can_perform("qa", "manage_tests") is True
+    assert can_perform("qa", "run_tests") is True
+    assert can_perform("qa", "manage_requirements") is False
+    assert can_perform("qa", "manage_projects") is False
+    assert can_perform("qa", "manage_demo") is False
