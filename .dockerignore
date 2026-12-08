@@ -1,0 +1,9 @@
+.git
+.env*
+.vibehub/samples/
+*.md
+.venv
+__pycache__
+tests
+*.db
+.DS_Store
