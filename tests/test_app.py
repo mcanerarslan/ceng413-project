@@ -18,3 +18,14 @@ def test_health_and_ready_probes(client):
     assert client.get("/healthz").status_code == 200
     assert client.get("/readyz").status_code == 200
     assert client.get("/").status_code == 200
+
+
+def test_fr01_create_project(client):
+    resp = client.post(
+        "/projects",
+        data={"name": "Campus Portal", "description": "Student management app"},
+        follow_redirects=True,
+    )
+    assert resp.status_code == 200
+    assert b"Campus Portal" in resp.data
+    assert b"Student management app" in resp.data

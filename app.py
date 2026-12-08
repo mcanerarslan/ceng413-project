@@ -4,10 +4,10 @@ from __future__ import annotations
 import os
 from typing import Optional
 
-from flask import Flask, jsonify, render_template
-from sqlalchemy import create_engine, text
+from flask import Flask, jsonify, redirect, render_template, request, url_for
+from sqlalchemy import Integer, String, Text, create_engine, select, text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 
 def get_database_url() -> str:
@@ -24,6 +24,14 @@ def get_database_url() -> str:
 
 class Base(DeclarativeBase):
     pass
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
 
 
 def create_app(database_url: Optional[str] = None) -> Flask:
@@ -49,7 +57,20 @@ def create_app(database_url: Optional[str] = None) -> Flask:
 
     @flask_app.get("/")
     def home():
-        return render_template("index.html")
+        with Session(engine) as db:
+            projects = list(db.scalars(select(Project).order_by(Project.id)).all())
+            return render_template("index.html", projects=projects)
+
+    # FR-01: Create Project
+    @flask_app.post("/projects")
+    def create_project():
+        name = (request.form.get("name") or "").strip()
+        description = (request.form.get("description") or "").strip()
+        if name:
+            with Session(engine) as db:
+                db.add(Project(name=name, description=description))
+                db.commit()
+        return redirect(url_for("home"))
 
     return flask_app
 
