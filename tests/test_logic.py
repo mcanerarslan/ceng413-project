@@ -1,0 +1,88 @@
+"""Unit tests for core status derivation and sprint transition rules."""
+from __future__ import annotations
+
+import pytest
+
+from logic import (
+    can_transition_sprint,
+    derive_requirement_status,
+    derive_sprint_summary,
+    derive_test_status,
+    normalize_step_status,
+)
+
+
+def test_derive_test_status_any_step_failed_fails_test():
+    assert derive_test_status(["passed", "failed", "not_run"]) == "failed"
+    assert derive_test_status(["failed"]) == "failed"
+    assert derive_test_status(["not_run", "failed"]) == "failed"
+
+
+def test_derive_test_status_all_steps_passed_passes_test():
+    assert derive_test_status(["passed"]) == "passed"
+    assert derive_test_status(["passed", "passed", "passed"]) == "passed"
+
+
+def test_derive_test_status_incomplete_or_empty_is_not_run():
+    assert derive_test_status([]) == "not_run"
+    assert derive_test_status(["not_run", "not_run"]) == "not_run"
+    assert derive_test_status(["passed", "not_run"]) == "not_run"
+
+
+def test_derive_requirement_status_all_tests_passed_is_verified():
+    assert derive_requirement_status(["passed"]) == "verified"
+    assert derive_requirement_status(["passed", "passed"]) == "verified"
+
+
+def test_derive_requirement_status_any_test_failed_is_failed():
+    assert derive_requirement_status(["passed", "failed"]) == "failed"
+    assert derive_requirement_status(["failed", "not_run"]) == "failed"
+
+
+def test_derive_requirement_status_waiting_when_empty_or_unrun():
+    assert derive_requirement_status([]) == "waiting_for_tests"
+    assert derive_requirement_status(["not_run"]) == "waiting_for_tests"
+    assert derive_requirement_status(["passed", "not_run"]) == "waiting_for_tests"
+
+
+def test_derive_sprint_summary_counts_and_pass_rate():
+    summary = derive_sprint_summary(
+        ["verified", "verified", "failed", "waiting_for_tests"]
+    )
+    assert summary == {
+        "total": 4,
+        "verified": 2,
+        "failed": 1,
+        "waiting_for_tests": 1,
+        "pass_rate": 50,
+    }
+    assert derive_sprint_summary([]) == {
+        "total": 0,
+        "verified": 0,
+        "failed": 0,
+        "waiting_for_tests": 0,
+        "pass_rate": 0,
+    }
+
+
+@pytest.mark.parametrize(
+    ("current", "target", "expected"),
+    [
+        ("planned", "active", True),
+        ("active", "completed", True),
+        ("completed", "archived", True),
+        ("planned", "completed", False),
+        ("planned", "archived", False),
+        ("active", "planned", False),
+        ("archived", "active", False),
+    ],
+)
+def test_sprint_state_transitions(current, target, expected):
+    assert can_transition_sprint(current, target) is expected
+
+
+def test_normalize_step_status_handles_invalid_values():
+    assert normalize_step_status("PASSED") == "passed"
+    assert normalize_step_status(" failed ") == "failed"
+    assert normalize_step_status("unknown") == "not_run"
+    assert normalize_step_status(None) == "not_run"

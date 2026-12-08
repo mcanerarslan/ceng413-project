@@ -14,7 +14,7 @@ RUN apt-get update \
     && /usr/local/bin/python -m pip uninstall -y pip
 ENV PATH="/opt/venv/bin:$PATH" PORT=8080
 COPY --from=builder /opt/venv /opt/venv
-COPY --chown=65532:65532 app.py ./
+COPY --chown=65532:65532 app.py logic.py ./
 COPY --chown=65532:65532 templates ./templates
 USER 65532
 EXPOSE 8080

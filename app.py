@@ -33,19 +33,10 @@ from sqlalchemy import (
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
+from logic import can_transition_sprint
+
 VALID_PRIORITIES = {"critical", "high", "medium", "low"}
 PUBLIC_ENDPOINTS = {"healthz", "readyz", "login", "logout"}
-SPRINT_TRANSITIONS: dict[str, set[str]] = {
-    "planned": {"active"},
-    "active": {"completed"},
-    "completed": {"archived"},
-    "archived": set(),
-}
-
-
-def can_transition_sprint(current_state: str, target_state: str) -> bool:
-    """Return True only when moving from current_state to target_state is valid."""
-    return target_state in SPRINT_TRANSITIONS.get(current_state, set())
 
 
 def get_database_url() -> str:
