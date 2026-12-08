@@ -3,10 +3,15 @@ WORKDIR /build
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && python -m pip uninstall -y pip
 
 FROM python:3.12-slim-bookworm AS runtime
 WORKDIR /app
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && /usr/local/bin/python -m pip uninstall -y pip
 ENV PATH="/opt/venv/bin:$PATH" PORT=8080
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=65532:65532 app.py ./
