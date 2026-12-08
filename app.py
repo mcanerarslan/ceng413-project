@@ -128,6 +128,23 @@ class TestCase(Base):
     preconditions: Mapped[str] = mapped_column(Text, default="")
 
     requirement: Mapped[Requirement] = relationship(back_populates="tests")
+    steps: Mapped[list[TestStep]] = relationship(
+        back_populates="test_case",
+        cascade="all, delete-orphan",
+        order_by="TestStep.step_order, TestStep.id",
+    )
+
+
+class TestStep(Base):
+    __tablename__ = "test_steps"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    test_case_id: Mapped[int] = mapped_column(ForeignKey("test_cases.id", ondelete="CASCADE"))
+    step_order: Mapped[int] = mapped_column(Integer, default=1)
+    action: Mapped[str] = mapped_column(Text, nullable=False)
+    expected_result: Mapped[str] = mapped_column(Text, default="")
+
+    test_case: Mapped[TestCase] = relationship(back_populates="steps")
 
 
 def create_app(
@@ -218,7 +235,8 @@ def create_app(
                     all_epics.append(ep)
                     reqs = []
                     for req in ep.requirements:
-                        _ = list(req.tests)
+                        for tc in req.tests:
+                            _ = list(tc.steps)
                         if priority_filter and req.priority != priority_filter:
                             continue
                         if q_lower:
@@ -415,15 +433,28 @@ def create_app(
                             ).all()
                         )
                         code = f"TC-{total + 1:02d}"
-                    db.add(
-                        TestCase(
-                            requirement_id=req.id,
-                            code=code[:32],
-                            title=title,
-                            description=(request.form.get("description") or "").strip(),
-                            preconditions=(request.form.get("preconditions") or "").strip(),
-                        )
+                    tc = TestCase(
+                        requirement_id=req.id,
+                        code=code[:32],
+                        title=title,
+                        description=(request.form.get("description") or "").strip(),
+                        preconditions=(request.form.get("preconditions") or "").strip(),
                     )
+                    db.add(tc)
+                    db.flush()
+                    raw_steps = request.form.get("steps") or ""
+                    for idx, line in enumerate(
+                        [ln.strip() for ln in raw_steps.splitlines() if ln.strip()], start=1
+                    ):
+                        parts = [p.strip() for p in line.split("|", 1)]
+                        db.add(
+                            TestStep(
+                                test_case_id=tc.id,
+                                step_order=idx,
+                                action=parts[0],
+                                expected_result=parts[1] if len(parts) > 1 else "",
+                            )
+                        )
                     db.commit()
         return redirect(url_for("home"))
 
@@ -449,6 +480,76 @@ def create_app(
             tc = db.get(TestCase, test_id)
             if tc is not None:
                 db.delete(tc)
+                db.commit()
+        return redirect(url_for("home"))
+
+    @flask_app.post("/tests/<int:test_id>/steps")
+    def add_test_step(test_id: int):
+        action = (request.form.get("action") or "").strip()
+        if action:
+            with Session(engine) as db:
+                tc = db.get(TestCase, test_id)
+                if tc is not None:
+                    db.add(
+                        TestStep(
+                            test_case_id=tc.id,
+                            step_order=len(tc.steps) + 1,
+                            action=action,
+                            expected_result=(request.form.get("expected_result") or "").strip(),
+                        )
+                    )
+                    db.commit()
+        return redirect(url_for("home"))
+
+    @flask_app.post("/steps/<int:step_id>/edit")
+    def edit_test_step(step_id: int):
+        action = (request.form.get("action") or "").strip()
+        if action:
+            with Session(engine) as db:
+                step = db.get(TestStep, step_id)
+                if step is not None:
+                    step.action = action
+                    step.expected_result = (request.form.get("expected_result") or "").strip()
+                    db.commit()
+        return redirect(url_for("home"))
+
+    @flask_app.post("/steps/<int:step_id>/move")
+    def move_test_step(step_id: int):
+        direction = (request.form.get("direction") or "").strip().lower()
+        with Session(engine) as db:
+            step = db.get(TestStep, step_id)
+            if step is not None:
+                steps = list(
+                    db.scalars(
+                        select(TestStep)
+                        .where(TestStep.test_case_id == step.test_case_id)
+                        .order_by(TestStep.step_order, TestStep.id)
+                    ).all()
+                )
+                idx = next((i for i, s in enumerate(steps) if s.id == step.id), -1)
+                swap_idx = idx - 1 if direction == "up" else idx + 1
+                if 0 <= idx < len(steps) and 0 <= swap_idx < len(steps):
+                    steps[idx], steps[swap_idx] = steps[swap_idx], steps[idx]
+                    for order, s in enumerate(steps, start=1):
+                        s.step_order = order
+                    db.commit()
+        return redirect(url_for("home"))
+
+    @flask_app.post("/steps/<int:step_id>/delete")
+    def delete_test_step(step_id: int):
+        with Session(engine) as db:
+            step = db.get(TestStep, step_id)
+            if step is not None:
+                tc_id = step.test_case_id
+                db.delete(step)
+                db.flush()
+                remaining = db.scalars(
+                    select(TestStep)
+                    .where(TestStep.test_case_id == tc_id)
+                    .order_by(TestStep.step_order, TestStep.id)
+                ).all()
+                for order, s in enumerate(remaining, start=1):
+                    s.step_order = order
                 db.commit()
         return redirect(url_for("home"))
 

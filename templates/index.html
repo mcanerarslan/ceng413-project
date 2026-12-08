@@ -36,6 +36,7 @@
     .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; font-weight: 700; background: #f1f5f9; color: #334155; padding: 2px 7px; border-radius: 5px; }
     .criteria { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 5px; padding: 7px 10px; margin-top: 6px; font-size: 0.84rem; white-space: pre-wrap; color: #334155; }
     .tc-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 9px 12px; margin-top: 8px; }
+    .step-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #e2e8f0; margin-top: 4px; flex-wrap: wrap; font-size: 0.86rem; }
     .muted { color: #64748b; font-size: 0.88rem; }
   </style>
 </head>
@@ -253,6 +254,7 @@
                     </div>
                     <input name="preconditions" placeholder="Preconditions (optional)" />
                     <input name="description" placeholder="Description (optional)" />
+                    <textarea name="steps" rows="2" placeholder="Initial ordered steps (one per line, optional: Action | Expected Result)"></textarea>
                     <div><button class="primary" type="submit">Add Test Case</button></div>
                   </form>
                 </details>
@@ -288,6 +290,47 @@
                     {% if tc.description %}
                       <div class="muted" style="margin-top:2px;">{{ tc.description }}</div>
                     {% endif %}
+
+                    {% for step in tc.steps %}
+                      <div class="step-row">
+                        <div>
+                          <strong>Step {{ step.step_order }}:</strong> {{ step.action }}
+                          {% if step.expected_result %}
+                            <span class="muted">→ Expected: {{ step.expected_result }}</span>
+                          {% endif %}
+                        </div>
+                        <div class="actions">
+                          <form method="post" action="/steps/{{ step.id }}/move">
+                            <input type="hidden" name="direction" value="up" />
+                            <button type="submit" {% if loop.first %}disabled{% endif %} title="Move up">↑</button>
+                          </form>
+                          <form method="post" action="/steps/{{ step.id }}/move">
+                            <input type="hidden" name="direction" value="down" />
+                            <button type="submit" {% if loop.last %}disabled{% endif %} title="Move down">↓</button>
+                          </form>
+                          <details class="inline-edit">
+                            <summary>Edit</summary>
+                            <form class="inline" method="post" action="/steps/{{ step.id }}/edit">
+                              <input name="action" value="{{ step.action }}" required />
+                              <input name="expected_result" value="{{ step.expected_result }}" placeholder="Expected result" />
+                              <button class="primary" type="submit">Save</button>
+                            </form>
+                          </details>
+                          <form method="post" action="/steps/{{ step.id }}/delete">
+                            <button class="danger" type="submit">Delete</button>
+                          </form>
+                        </div>
+                      </div>
+                    {% endfor %}
+
+                    <details>
+                      <summary>+ Add step</summary>
+                      <form class="inline" method="post" action="/tests/{{ tc.id }}/steps">
+                        <input name="action" placeholder="Step action..." required style="flex:1;" />
+                        <input name="expected_result" placeholder="Expected result (optional)" style="flex:1;" />
+                        <button class="primary" type="submit">Add Step</button>
+                      </form>
+                    </details>
                   </div>
                 {% endfor %}
               </div>

@@ -237,3 +237,41 @@ def test_create_edit_delete_test_case(client):
 
     deleted = client.post("/tests/1/delete", follow_redirects=True)
     assert b"Valid student login" not in deleted.data
+
+
+def test_ordered_steps_add_edit_reorder_delete(client):
+    client.post("/projects", data={"name": "Campus Portal"})
+    client.post("/projects/1/epics", data={"title": "Auth"})
+    client.post("/epics/1/requirements", data={"title": "User login"})
+    client.post(
+        "/requirements/1/tests",
+        data={
+            "title": "Login steps test",
+            "steps": "Open login page | Form loads\nEnter credentials | Dashboard opens",
+        },
+    )
+
+    client.post(
+        "/tests/1/steps",
+        data={"action": "Verify welcome banner", "expected_result": "Name shown"},
+    )
+    page = client.get("/").data
+    assert b"Step 1:</strong> Open login page" in page
+    assert b"Step 2:</strong> Enter credentials" in page
+    assert b"Step 3:</strong> Verify welcome banner" in page
+
+    # Move step 2 up -> becomes Step 1
+    client.post("/steps/2/move", data={"direction": "up"})
+    reordered = client.get("/").data
+    assert b"Step 1:</strong> Enter credentials" in reordered
+    assert b"Step 2:</strong> Open login page" in reordered
+
+    # Edit step and delete first step -> remaining renumber cleanly
+    client.post("/steps/1/edit", data={"action": "Navigate to /login", "expected_result": "200 OK"})
+    assert b"Navigate to /login" in client.get("/").data
+
+    client.post("/steps/2/delete")
+    after_del = client.get("/").data
+    assert b"Enter credentials" not in after_del
+    assert b"Step 1:</strong> Navigate to /login" in after_del
+    assert b"Step 2:</strong> Verify welcome banner" in after_del
