@@ -267,6 +267,9 @@
                         <strong>{{ tc.title }}</strong>
                       </div>
                       <div class="actions">
+                        <form method="post" action="/tests/{{ tc.id }}/copy">
+                          <button type="submit">Copy</button>
+                        </form>
                         <details class="inline-edit">
                           <summary>Edit</summary>
                           <form method="post" action="/tests/{{ tc.id }}/edit" style="display:flex; flex-direction:column; gap:6px; margin-top:8px; min-width:260px;">

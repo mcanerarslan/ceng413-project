@@ -275,3 +275,23 @@ def test_ordered_steps_add_edit_reorder_delete(client):
     assert b"Enter credentials" not in after_del
     assert b"Step 1:</strong> Navigate to /login" in after_del
     assert b"Step 2:</strong> Verify welcome banner" in after_del
+
+
+def test_copy_test_case_clones_steps(client):
+    client.post("/projects", data={"name": "Campus Portal"})
+    client.post("/projects/1/epics", data={"title": "Auth"})
+    client.post("/epics/1/requirements", data={"title": "User login"})
+    client.post(
+        "/requirements/1/tests",
+        data={
+            "title": "Login flow",
+            "steps": "Open form | Visible\nSubmit | Redirects",
+        },
+    )
+
+    resp = client.post("/tests/1/copy", follow_redirects=True)
+    assert resp.status_code == 200
+    assert b"TC-02" in resp.data
+    assert b"Login flow (Copy)" in resp.data
+    assert resp.data.count(b"Step 1:</strong> Open form") == 2
+    assert resp.data.count(b"Step 2:</strong> Submit") == 2

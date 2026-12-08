@@ -483,6 +483,41 @@ def create_app(
                 db.commit()
         return redirect(url_for("home"))
 
+    @flask_app.post("/tests/<int:test_id>/copy")
+    def copy_test_case(test_id: int):
+        with Session(engine) as db:
+            source = db.get(TestCase, test_id)
+            if source is not None:
+                project_id = source.requirement.epic.project_id
+                total = len(
+                    db.scalars(
+                        select(TestCase.id)
+                        .join(Requirement, TestCase.requirement_id == Requirement.id)
+                        .join(Epic, Requirement.epic_id == Epic.id)
+                        .where(Epic.project_id == project_id)
+                    ).all()
+                )
+                clone = TestCase(
+                    requirement_id=source.requirement_id,
+                    code=f"TC-{total + 1:02d}",
+                    title=f"{source.title} (Copy)",
+                    description=source.description,
+                    preconditions=source.preconditions,
+                )
+                db.add(clone)
+                db.flush()
+                for idx, step in enumerate(source.steps, start=1):
+                    db.add(
+                        TestStep(
+                            test_case_id=clone.id,
+                            step_order=idx,
+                            action=step.action,
+                            expected_result=step.expected_result,
+                        )
+                    )
+                db.commit()
+        return redirect(url_for("home"))
+
     @flask_app.post("/tests/<int:test_id>/steps")
     def add_test_step(test_id: int):
         action = (request.form.get("action") or "").strip()
