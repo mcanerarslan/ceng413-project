@@ -18,6 +18,12 @@
     .badge.medium { background: #dbeafe; color: #1e40af; }
     .badge.low { background: #f1f5f9; color: #475569; }
     .badge.archived { background: #e2e8f0; color: #475569; }
+    .badge.planned { background: #e0f2fe; color: #075985; }
+    .badge.active { background: #dcfce7; color: #166534; }
+    .badge.completed { background: #ede9fe; color: #5b21b6; }
+    .sprint-section { margin-top: 16px; padding-top: 12px; border-top: 1px dashed #cbd5e1; }
+    .sprint-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 14px; margin-top: 10px; }
+    .sprint-req-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 7px 10px; margin-top: 6px; flex-wrap: wrap; }
     form.inline { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     input, select, textarea { border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 10px; font-family: inherit; background: #fff; }
     button { border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; padding: 5px 10px; cursor: pointer; font-weight: 600; font-size: 0.84rem; }
@@ -355,6 +361,92 @@
         {% else %}
           <p class="muted" style="margin:10px 0 0;">No epics yet.</p>
         {% endfor %}
+
+        <div class="sprint-section">
+          <div class="row-between">
+            <h3 style="margin:0; font-size:1rem;">Sprints</h3>
+          </div>
+          <details>
+            <summary>+ Add sprint</summary>
+            <form class="inline" method="post" action="/projects/{{ project.id }}/sprints">
+              <input name="name" placeholder="Sprint name (e.g., Sprint 1)" required style="flex:1;" />
+              <input name="goal" placeholder="Sprint goal (optional)" style="flex:1;" />
+              <input name="start_date" type="date" title="Start date" />
+              <input name="end_date" type="date" title="End date" />
+              <button class="primary" type="submit">Add Sprint</button>
+            </form>
+          </details>
+
+          {% for sprint in project.sprints %}
+            <div class="sprint-box" id="sprint-{{ sprint.id }}">
+              <div class="row-between">
+                <div>
+                  <strong>{{ sprint.name }}</strong>
+                  <span class="badge {{ sprint.state }}">{{ sprint.state|upper }}</span>
+                  {% if sprint.start_date or sprint.end_date %}
+                    <span class="muted" style="margin-left:6px;">{{ sprint.start_date or '—' }} → {{ sprint.end_date or '—' }}</span>
+                  {% endif %}
+                  {% if sprint.goal %}
+                    <div class="muted" style="margin-top:4px;">{{ sprint.goal }}</div>
+                  {% endif %}
+                </div>
+                <div class="actions">
+                  <details class="inline-edit">
+                    <summary>Edit</summary>
+                    <form method="post" action="/sprints/{{ sprint.id }}/edit" style="display:flex; flex-direction:column; gap:6px; min-width:260px;">
+                      <input name="name" value="{{ sprint.name }}" required />
+                      <input name="goal" value="{{ sprint.goal }}" placeholder="Sprint goal" />
+                      <div class="actions">
+                        <input name="start_date" type="date" value="{{ sprint.start_date }}" />
+                        <input name="end_date" type="date" value="{{ sprint.end_date }}" />
+                      </div>
+                      <div><button class="primary" type="submit">Save</button></div>
+                    </form>
+                  </details>
+                  <form method="post" action="/sprints/{{ sprint.id }}/delete" onsubmit="return confirm('Delete this sprint?');">
+                    <button class="danger" type="submit">Delete</button>
+                  </form>
+                </div>
+              </div>
+
+              {% if sprint.sprint_requirements %}
+                <div style="margin-top:8px;">
+                  {% for link in sprint.sprint_requirements %}
+                    <div class="sprint-req-row">
+                      <div>
+                        <span class="code-chip">{{ link.requirement.code }}</span>
+                        <strong>{{ link.requirement.title }}</strong>
+                        <span class="badge {{ link.requirement.priority }}">{{ link.requirement.priority|upper }}</span>
+                      </div>
+                    </div>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <p class="muted" style="margin:8px 0 0;">No requirements assigned to this sprint yet.</p>
+              {% endif %}
+
+              {% set available_reqs = [] %}
+              {% for req_opt in project_reqs[project.id] %}
+                {% if req_opt.id not in sprint_req_ids[sprint.id] %}
+                  {% set _ = available_reqs.append(req_opt) %}
+                {% endif %}
+              {% endfor %}
+              {% if available_reqs %}
+                <form class="inline" method="post" action="/sprints/{{ sprint.id }}/requirements">
+                  <select name="requirement_id" required style="flex:1;">
+                    <option value="">Select requirement to add to sprint...</option>
+                    {% for req_opt in available_reqs %}
+                      <option value="{{ req_opt.id }}">{{ req_opt.code }} — {{ req_opt.title }}</option>
+                    {% endfor %}
+                  </select>
+                  <button class="primary" type="submit">+ Add to Sprint</button>
+                </form>
+              {% endif %}
+            </div>
+          {% else %}
+            <p class="muted" style="margin:8px 0 0;">No sprints yet.</p>
+          {% endfor %}
+        </div>
       </div>
     {% else %}
       <p class="muted">No projects yet. Create your first project above.</p>

@@ -314,3 +314,59 @@ def test_sequential_codes_do_not_duplicate_after_deletion(client):
     client.post("/requirements/1/delete")
     resp = client.post("/epics/1/requirements", data={"title": "Third req"}, follow_redirects=True)
     assert b"REQ-03" in resp.data
+
+
+def test_create_edit_delete_sprint_and_assign_requirements(client):
+    client.post("/projects", data={"name": "Campus Portal"})
+    client.post("/projects/1/epics", data={"title": "Auth"})
+    client.post("/epics/1/requirements", data={"title": "User login", "priority": "critical"})
+
+    # Create sprint
+    created = client.post(
+        "/projects/1/sprints",
+        data={
+            "name": "Sprint 1",
+            "goal": "Deliver authentication MVP",
+            "start_date": "2026-12-01",
+            "end_date": "2026-12-14",
+        },
+        follow_redirects=True,
+    )
+    assert created.status_code == 200
+    assert b"Sprint 1" in created.data
+    assert b"Deliver authentication MVP" in created.data
+    assert b"PLANNED" in created.data
+
+    # Edit sprint
+    edited = client.post(
+        "/sprints/1/edit",
+        data={
+            "name": "Sprint 1 - Core Auth",
+            "goal": "Login and password reset",
+            "start_date": "2026-12-02",
+            "end_date": "2026-12-15",
+        },
+        follow_redirects=True,
+    )
+    assert b"Sprint 1 - Core Auth" in edited.data
+    assert b"Login and password reset" in edited.data
+
+    # Add requirement to sprint (and verify duplicate add is safely ignored)
+    assigned = client.post(
+        "/sprints/1/requirements",
+        data={"requirement_id": "1"},
+        follow_redirects=True,
+    )
+    assert assigned.status_code == 200
+    assert b"REQ-01 added to Sprint 1" in assigned.data
+    dup = client.post(
+        "/sprints/1/requirements",
+        data={"requirement_id": "1"},
+        follow_redirects=True,
+    )
+    assert dup.status_code == 200
+
+    # Delete sprint (requirement itself stays intact under epic)
+    deleted = client.post("/sprints/1/delete", follow_redirects=True)
+    assert b"Sprint 1 - Core Auth" not in deleted.data
+    assert b"User login" in deleted.data

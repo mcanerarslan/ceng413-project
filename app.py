@@ -25,6 +25,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     create_engine,
     select,
     text,
@@ -129,6 +130,11 @@ class Project(Base):
         cascade="all, delete-orphan",
         order_by="Epic.priority_rank, Epic.id",
     )
+    sprints: Mapped[list[Sprint]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+        order_by="Sprint.id",
+    )
 
 
 class Epic(Base):
@@ -166,6 +172,10 @@ class Requirement(Base):
         cascade="all, delete-orphan",
         order_by="TestCase.id",
     )
+    sprint_links: Mapped[list[SprintRequirement]] = relationship(
+        back_populates="requirement",
+        cascade="all, delete-orphan",
+    )
 
 
 class TestCase(Base):
@@ -196,6 +206,41 @@ class TestStep(Base):
     expected_result: Mapped[str] = mapped_column(Text, default="")
 
     test_case: Mapped[TestCase] = relationship(back_populates="steps")
+
+
+class Sprint(Base):
+    __tablename__ = "sprints"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    goal: Mapped[str] = mapped_column(Text, default="")
+    start_date: Mapped[str] = mapped_column(String(20), default="")
+    end_date: Mapped[str] = mapped_column(String(20), default="")
+    state: Mapped[str] = mapped_column(String(20), default="planned")
+
+    project: Mapped[Project] = relationship(back_populates="sprints")
+    sprint_requirements: Mapped[list[SprintRequirement]] = relationship(
+        back_populates="sprint",
+        cascade="all, delete-orphan",
+        order_by="SprintRequirement.id",
+    )
+
+
+class SprintRequirement(Base):
+    __tablename__ = "sprint_requirements"
+    __table_args__ = (
+        UniqueConstraint("sprint_id", "requirement_id", name="uq_sprint_requirement"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sprint_id: Mapped[int] = mapped_column(ForeignKey("sprints.id", ondelete="CASCADE"))
+    requirement_id: Mapped[int] = mapped_column(
+        ForeignKey("requirements.id", ondelete="CASCADE")
+    )
+
+    sprint: Mapped[Sprint] = relationship(back_populates="sprint_requirements")
+    requirement: Mapped[Requirement] = relationship(back_populates="sprint_links")
 
 
 def create_app(
@@ -282,12 +327,16 @@ def create_app(
             projects = list(db.scalars(stmt).all())
             all_epics: list[Epic] = []
             filtered_reqs: dict[int, list[Requirement]] = {}
+            project_reqs: dict[int, list[Requirement]] = {}
+            sprint_req_ids: dict[int, set[int]] = {}
 
             for p in projects:
+                p_reqs: list[Requirement] = []
                 for ep in p.epics:
                     all_epics.append(ep)
                     reqs = []
                     for req in ep.requirements:
+                        p_reqs.append(req)
                         for tc in req.tests:
                             _ = list(tc.steps)
                         if priority_filter and req.priority != priority_filter:
@@ -300,12 +349,21 @@ def create_app(
                                 continue
                         reqs.append(req)
                     filtered_reqs[ep.id] = reqs
+                project_reqs[p.id] = p_reqs
+                for sp in p.sprints:
+                    ids: set[int] = set()
+                    for link in sp.sprint_requirements:
+                        _ = link.requirement
+                        ids.add(link.requirement_id)
+                    sprint_req_ids[sp.id] = ids
 
             return render_template(
                 "index.html",
                 projects=projects,
                 all_epics=all_epics,
                 filtered_reqs=filtered_reqs,
+                project_reqs=project_reqs,
+                sprint_req_ids=sprint_req_ids,
                 show_archived=show_archived,
                 q=q,
                 priority_filter=priority_filter,
@@ -655,6 +713,79 @@ def create_app(
                     s.step_order = order
                 db.commit()
         return redirect(url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None))
+
+    @flask_app.post("/projects/<int:project_id>/sprints")
+    def create_sprint(project_id: int):
+        name = (request.form.get("name") or "").strip()
+        if name:
+            with Session(engine) as db:
+                project = db.get(Project, project_id)
+                if project is not None:
+                    sprint = Sprint(
+                        project_id=project.id,
+                        name=name[:160],
+                        goal=(request.form.get("goal") or "").strip(),
+                        start_date=(request.form.get("start_date") or "").strip()[:20],
+                        end_date=(request.form.get("end_date") or "").strip()[:20],
+                        state="planned",
+                    )
+                    db.add(sprint)
+                    db.commit()
+                    flash("Sprint created.")
+                    return redirect(url_for("home", _anchor=f"sprint-{sprint.id}"))
+        return redirect(url_for("home", _anchor=f"project-{project_id}"))
+
+    @flask_app.post("/sprints/<int:sprint_id>/edit")
+    def edit_sprint(sprint_id: int):
+        name = (request.form.get("name") or "").strip()
+        if name:
+            with Session(engine) as db:
+                sprint = db.get(Sprint, sprint_id)
+                if sprint is not None:
+                    sprint.name = name[:160]
+                    sprint.goal = (request.form.get("goal") or "").strip()
+                    sprint.start_date = (request.form.get("start_date") or "").strip()[:20]
+                    sprint.end_date = (request.form.get("end_date") or "").strip()[:20]
+                    db.commit()
+                    flash("Sprint updated.")
+        return redirect(url_for("home", _anchor=f"sprint-{sprint_id}"))
+
+    @flask_app.post("/sprints/<int:sprint_id>/delete")
+    def delete_sprint(sprint_id: int):
+        project_id = None
+        with Session(engine) as db:
+            sprint = db.get(Sprint, sprint_id)
+            if sprint is not None:
+                project_id = sprint.project_id
+                db.delete(sprint)
+                db.commit()
+                flash("Sprint deleted.")
+        return redirect(url_for("home", _anchor=f"project-{project_id}" if project_id else None))
+
+    @flask_app.post("/sprints/<int:sprint_id>/requirements")
+    def add_requirement_to_sprint(sprint_id: int):
+        req_id_raw = (request.form.get("requirement_id") or "").strip()
+        if req_id_raw.isdigit():
+            req_id = int(req_id_raw)
+            with Session(engine) as db:
+                sprint = db.get(Sprint, sprint_id)
+                req = db.get(Requirement, req_id)
+                if (
+                    sprint is not None
+                    and req is not None
+                    and req.epic.project_id == sprint.project_id
+                ):
+                    exists = db.scalar(
+                        select(SprintRequirement).where(
+                            SprintRequirement.sprint_id == sprint.id,
+                            SprintRequirement.requirement_id == req.id,
+                        )
+                    )
+                    if exists is None:
+                        db.add(SprintRequirement(sprint_id=sprint.id, requirement_id=req.id))
+                        db.commit()
+                        flash(f"{req.code} added to {sprint.name}.")
+        return redirect(url_for("home", _anchor=f"sprint-{sprint_id}"))
 
     return flask_app
 
