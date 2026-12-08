@@ -178,6 +178,35 @@
                     <span class="badge {{ req.priority }}">{{ req.priority|upper }}</span>
                     <span class="badge archived">0 tests</span>
                   </div>
+                  <div class="actions">
+                    <details class="inline-edit">
+                      <summary>Edit</summary>
+                      <form method="post" action="/requirements/{{ req.id }}/edit" style="display:flex; flex-direction:column; gap:6px; margin-top:8px; min-width:300px;">
+                        <div class="actions">
+                          <input name="code" value="{{ req.code }}" required style="width:90px;" />
+                          <input name="title" value="{{ req.title }}" required style="flex:1;" />
+                        </div>
+                        <div class="actions">
+                          <select name="priority">
+                            {% for p in ['critical', 'high', 'medium', 'low'] %}
+                              <option value="{{ p }}" {% if req.priority == p %}selected{% endif %}>{{ p|capitalize }}</option>
+                            {% endfor %}
+                          </select>
+                          <select name="epic_id">
+                            {% for ep_opt in project.epics %}
+                              <option value="{{ ep_opt.id }}" {% if ep_opt.id == req.epic_id %}selected{% endif %}>{{ ep_opt.title }}</option>
+                            {% endfor %}
+                          </select>
+                        </div>
+                        <input name="description" value="{{ req.description }}" placeholder="Description" />
+                        <textarea name="acceptance_criteria" rows="2" placeholder="Acceptance criteria">{{ req.acceptance_criteria }}</textarea>
+                        <div><button class="primary" type="submit">Save</button></div>
+                      </form>
+                    </details>
+                    <form method="post" action="/requirements/{{ req.id }}/delete" onsubmit="return confirm('Delete this requirement?');">
+                      <button class="danger" type="submit">Delete</button>
+                    </form>
+                  </div>
                 </div>
                 {% if req.description %}
                   <div class="muted" style="margin-top:4px;">{{ req.description }}</div>

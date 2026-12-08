@@ -318,6 +318,39 @@ def create_app(
                     db.commit()
         return redirect(url_for("home"))
 
+    @flask_app.post("/requirements/<int:req_id>/edit")
+    def edit_requirement(req_id: int):
+        title = (request.form.get("title") or "").strip()
+        if title:
+            with Session(engine) as db:
+                req = db.get(Requirement, req_id)
+                if req is not None:
+                    req.title = title
+                    code = (request.form.get("code") or "").strip().upper()
+                    if code:
+                        req.code = code[:32]
+                    req.description = (request.form.get("description") or "").strip()
+                    req.acceptance_criteria = (
+                        request.form.get("acceptance_criteria") or ""
+                    ).strip()
+                    req.priority = normalize_priority(request.form.get("priority"))
+                    new_epic_id = (request.form.get("epic_id") or "").strip()
+                    if new_epic_id.isdigit():
+                        target_epic = db.get(Epic, int(new_epic_id))
+                        if target_epic is not None and target_epic.project_id == req.epic.project_id:
+                            req.epic_id = target_epic.id
+                    db.commit()
+        return redirect(url_for("home"))
+
+    @flask_app.post("/requirements/<int:req_id>/delete")
+    def delete_requirement(req_id: int):
+        with Session(engine) as db:
+            req = db.get(Requirement, req_id)
+            if req is not None:
+                db.delete(req)
+                db.commit()
+        return redirect(url_for("home"))
+
     return flask_app
 
 

@@ -153,3 +153,30 @@ def test_create_requirement_under_epic(client):
     assert b"REQ-01" in resp.data
     assert b"Reset forgotten password" in resp.data
     assert b"Reset token expires in 15 minutes" in resp.data
+
+
+def test_edit_and_delete_requirement(client):
+    client.post("/projects", data={"name": "Campus Portal"})
+    client.post("/projects/1/epics", data={"title": "Auth", "priority": "high"})
+    client.post("/projects/1/epics", data={"title": "Security", "priority": "critical"})
+    client.post("/epics/1/requirements", data={"title": "Old Req", "priority": "low"})
+
+    upd = client.post(
+        "/requirements/1/edit",
+        data={
+            "code": "AUTH-01",
+            "title": "Enforce strong passwords",
+            "description": "Minimum 10 characters",
+            "acceptance_criteria": "- Reject short passwords",
+            "priority": "high",
+            "epic_id": "2",
+        },
+        follow_redirects=True,
+    )
+    assert upd.status_code == 200
+    assert b"AUTH-01" in upd.data
+    assert b"Enforce strong passwords" in upd.data
+    assert b"Reject short passwords" in upd.data
+
+    deleted = client.post("/requirements/1/delete", follow_redirects=True)
+    assert b"Enforce strong passwords" not in deleted.data
