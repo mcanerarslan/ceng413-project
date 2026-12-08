@@ -35,6 +35,7 @@
     .req { background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 12px; margin-top: 8px; }
     .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; font-weight: 700; background: #f1f5f9; color: #334155; padding: 2px 7px; border-radius: 5px; }
     .criteria { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 5px; padding: 7px 10px; margin-top: 6px; font-size: 0.84rem; white-space: pre-wrap; color: #334155; }
+    .tc-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 9px 12px; margin-top: 8px; }
     .muted { color: #64748b; font-size: 0.88rem; }
   </style>
 </head>
@@ -204,7 +205,7 @@
                     <span class="code-chip">{{ req.code }}</span>
                     <strong>{{ req.title }}</strong>
                     <span class="badge {{ req.priority }}">{{ req.priority|upper }}</span>
-                    <span class="badge archived">0 tests</span>
+                    <span class="badge archived">{{ req.tests|length }} test{{ '' if req.tests|length == 1 else 's' }}</span>
                   </div>
                   <div class="actions">
                     <details class="inline-edit">
@@ -242,6 +243,53 @@
                 {% if req.acceptance_criteria %}
                   <div class="criteria"><strong>Acceptance Criteria</strong>&#10;{{ req.acceptance_criteria }}</div>
                 {% endif %}
+
+                <details>
+                  <summary>+ Add test case</summary>
+                  <form method="post" action="/requirements/{{ req.id }}/tests" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
+                    <div class="actions" style="width:100%;">
+                      <input name="code" placeholder="Code (auto)" style="width:100px;" />
+                      <input name="title" placeholder="Test case title (e.g., Valid password login)" required style="flex:1;" />
+                    </div>
+                    <input name="preconditions" placeholder="Preconditions (optional)" />
+                    <input name="description" placeholder="Description (optional)" />
+                    <div><button class="primary" type="submit">Add Test Case</button></div>
+                  </form>
+                </details>
+
+                {% for tc in req.tests %}
+                  <div class="tc-box">
+                    <div class="row-between">
+                      <div>
+                        <span class="code-chip">{{ tc.code }}</span>
+                        <strong>{{ tc.title }}</strong>
+                      </div>
+                      <div class="actions">
+                        <details class="inline-edit">
+                          <summary>Edit</summary>
+                          <form method="post" action="/tests/{{ tc.id }}/edit" style="display:flex; flex-direction:column; gap:6px; margin-top:8px; min-width:260px;">
+                            <div class="actions">
+                              <input name="code" value="{{ tc.code }}" required style="width:90px;" />
+                              <input name="title" value="{{ tc.title }}" required style="flex:1;" />
+                            </div>
+                            <input name="preconditions" value="{{ tc.preconditions }}" placeholder="Preconditions" />
+                            <input name="description" value="{{ tc.description }}" placeholder="Description" />
+                            <div><button class="primary" type="submit">Save</button></div>
+                          </form>
+                        </details>
+                        <form method="post" action="/tests/{{ tc.id }}/delete" onsubmit="return confirm('Delete this test case?');">
+                          <button class="danger" type="submit">Delete</button>
+                        </form>
+                      </div>
+                    </div>
+                    {% if tc.preconditions %}
+                      <div class="muted" style="margin-top:4px;"><strong>Preconditions:</strong> {{ tc.preconditions }}</div>
+                    {% endif %}
+                    {% if tc.description %}
+                      <div class="muted" style="margin-top:2px;">{{ tc.description }}</div>
+                    {% endif %}
+                  </div>
+                {% endfor %}
               </div>
             {% endfor %}
           </div>

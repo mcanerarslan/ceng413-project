@@ -206,3 +206,34 @@ def test_filter_requirements_by_epic_priority_and_query(client):
     by_epic = client.get("/?epic_id=1").data
     assert b"Two-factor login" in by_epic
     assert b"Export transcript PDF" not in by_epic
+
+
+def test_create_edit_delete_test_case(client):
+    client.post("/projects", data={"name": "Campus Portal"})
+    client.post("/projects/1/epics", data={"title": "Auth"})
+    client.post("/epics/1/requirements", data={"title": "User login"})
+
+    created = client.post(
+        "/requirements/1/tests",
+        data={
+            "title": "Happy path login",
+            "preconditions": "Active account exists",
+            "description": "Checks valid login",
+        },
+        follow_redirects=True,
+    )
+    assert created.status_code == 200
+    assert b"TC-01" in created.data
+    assert b"Happy path login" in created.data
+    assert b"1 test" in created.data
+
+    edited = client.post(
+        "/tests/1/edit",
+        data={"code": "TC-10", "title": "Valid student login", "preconditions": "Verified account"},
+        follow_redirects=True,
+    )
+    assert b"TC-10" in edited.data
+    assert b"Valid student login" in edited.data
+
+    deleted = client.post("/tests/1/delete", follow_redirects=True)
+    assert b"Valid student login" not in deleted.data

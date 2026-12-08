@@ -110,6 +110,24 @@ class Requirement(Base):
     priority: Mapped[str] = mapped_column(String(20), default="medium")
 
     epic: Mapped[Epic] = relationship(back_populates="requirements")
+    tests: Mapped[list[TestCase]] = relationship(
+        back_populates="requirement",
+        cascade="all, delete-orphan",
+        order_by="TestCase.id",
+    )
+
+
+class TestCase(Base):
+    __tablename__ = "test_cases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    requirement_id: Mapped[int] = mapped_column(ForeignKey("requirements.id", ondelete="CASCADE"))
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(String(220), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    preconditions: Mapped[str] = mapped_column(Text, default="")
+
+    requirement: Mapped[Requirement] = relationship(back_populates="tests")
 
 
 def create_app(
@@ -200,6 +218,7 @@ def create_app(
                     all_epics.append(ep)
                     reqs = []
                     for req in ep.requirements:
+                        _ = list(req.tests)
                         if priority_filter and req.priority != priority_filter:
                             continue
                         if q_lower:
@@ -375,6 +394,61 @@ def create_app(
             req = db.get(Requirement, req_id)
             if req is not None:
                 db.delete(req)
+                db.commit()
+        return redirect(url_for("home"))
+
+    @flask_app.post("/requirements/<int:req_id>/tests")
+    def create_test_case(req_id: int):
+        title = (request.form.get("title") or "").strip()
+        if title:
+            with Session(engine) as db:
+                req = db.get(Requirement, req_id)
+                if req is not None:
+                    code = (request.form.get("code") or "").strip().upper()
+                    if not code:
+                        total = len(
+                            db.scalars(
+                                select(TestCase.id)
+                                .join(Requirement, TestCase.requirement_id == Requirement.id)
+                                .join(Epic, Requirement.epic_id == Epic.id)
+                                .where(Epic.project_id == req.epic.project_id)
+                            ).all()
+                        )
+                        code = f"TC-{total + 1:02d}"
+                    db.add(
+                        TestCase(
+                            requirement_id=req.id,
+                            code=code[:32],
+                            title=title,
+                            description=(request.form.get("description") or "").strip(),
+                            preconditions=(request.form.get("preconditions") or "").strip(),
+                        )
+                    )
+                    db.commit()
+        return redirect(url_for("home"))
+
+    @flask_app.post("/tests/<int:test_id>/edit")
+    def edit_test_case(test_id: int):
+        title = (request.form.get("title") or "").strip()
+        if title:
+            with Session(engine) as db:
+                tc = db.get(TestCase, test_id)
+                if tc is not None:
+                    tc.title = title
+                    code = (request.form.get("code") or "").strip().upper()
+                    if code:
+                        tc.code = code[:32]
+                    tc.description = (request.form.get("description") or "").strip()
+                    tc.preconditions = (request.form.get("preconditions") or "").strip()
+                    db.commit()
+        return redirect(url_for("home"))
+
+    @flask_app.post("/tests/<int:test_id>/delete")
+    def delete_test_case(test_id: int):
+        with Session(engine) as db:
+            tc = db.get(TestCase, test_id)
+            if tc is not None:
+                db.delete(tc)
                 db.commit()
         return redirect(url_for("home"))
 
