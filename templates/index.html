@@ -367,7 +367,7 @@
               <div class="req" id="req-{{ req.id }}">
                 <div class="row-between">
                   <div>
-                    <span class="code-chip">{{ req.code }}</span>
+                    <span class="code-chip"><span>Requirement</span> · {{ req.code }}</span>
                     <strong>{{ req.title }}</strong>
                     <span class="badge {{ req.priority }}">{{ req.priority|upper }}</span>
                     <span class="badge {{ req_statuses[req.id] }}">{{ req_statuses[req.id].replace('_', ' ')|upper }}</span>
@@ -443,7 +443,7 @@
                   <div class="tc-box" id="tc-{{ tc.id }}">
                     <div class="row-between">
                       <div>
-                        <span class="code-chip">{{ tc.code }}</span>
+                        <span class="code-chip"><span>Test Case</span> · {{ tc.code }}</span>
                         <strong>{{ tc.title }}</strong>
                         <span class="badge {{ test_statuses[tc.id] }}">{{ test_statuses[tc.id].replace('_', ' ')|upper }}</span>
                       </div>
@@ -698,7 +698,7 @@
                   {% for link in sprint.sprint_requirements %}
                     <div class="sprint-req-row">
                       <div>
-                        <span class="code-chip">{{ link.requirement.code }}</span>
+                        <span class="code-chip"><span>Requirement</span> · {{ link.requirement.code }}</span>
                         <strong>{{ link.requirement.title }}</strong>
                         <span class="badge {{ link.requirement.priority }}">{{ link.requirement.priority|upper }}</span>
                         <span class="badge {{ req_statuses[link.requirement.id] }}">{{ req_statuses[link.requirement.id].replace('_', ' ')|upper }}</span>

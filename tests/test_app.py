@@ -532,6 +532,25 @@ def test_delete_project_cascades_cleanly(client):
     assert b"Disposable Sprint" not in resp.data
 
 
+def test_demo_refresh_expands_original_titles_and_preserves_edits_and_runs(client):
+    client.post("/demo/seed")
+    client.post("/requirements/3/edit", data={"title": "Stop signup when class is full"})
+    refreshed = client.post("/demo/seed", follow_redirects=True)
+    assert b"Prevent students from enrolling" in refreshed.data
+    client.post("/tests/3/edit", data={"title": "Try to join a full course"})
+    client.post("/tests/1/edit", data={"title": "Custom sign-in check"})
+
+    home = client.post("/demo/seed", follow_redirects=True).get_data(as_text=True)
+    assert "Demo titles updated" in home
+    assert "Old link still changed the password" in home
+    for page in (home, client.get("/sprints/1/board").get_data(as_text=True)):
+        assert "Requirement</span> · REQ-03" in page
+        assert "Test Case</span> · TC-03" in page
+        assert "Prevent students from enrolling in a course when no seats are available" in page
+        assert "Verify that a full course displays a warning" in page
+        assert "Custom sign-in check" in page
+
+
 def test_demo_seed_creates_sample_project_across_all_board_columns(client):
     resp = client.post("/demo/seed", follow_redirects=True)
     assert resp.status_code == 200

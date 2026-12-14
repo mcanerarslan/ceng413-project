@@ -146,7 +146,7 @@
           {% for req in columns[col_key] %}
             <div class="req-card" id="board-req-{{ req.id }}">
               <div>
-                <span class="code-chip">{{ req.code }}</span>
+                <span class="code-chip"><span>Requirement</span> · {{ req.code }}</span>
                 <strong>{{ req.title }}</strong>
               </div>
               <div class="actions" style="margin-top:4px;">
@@ -159,7 +159,7 @@
                 <div class="tc-mini">
                   <div class="row-between">
                     <div>
-                      <span class="code-chip">{{ tc.code }}</span>
+                      <span class="code-chip"><span>Test Case</span> · {{ tc.code }}</span>
                       <strong>{{ tc.title }}</strong>
                       <span class="badge {{ test_statuses[tc.id] }}">{{ test_statuses[tc.id].replace('_', ' ')|upper }}</span>
                     </div>

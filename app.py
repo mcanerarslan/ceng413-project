@@ -319,6 +319,28 @@ class StepResult(Base):
     test_run: Mapped[TestRun] = relationship(back_populates="step_results")
 
 
+# Previous default titles let an existing demo adopt the new wording without a reset.
+DEMO_TITLES = {
+    "Student Login": "Student Sign-In and Password Recovery for the Campus Portal",
+    "Course Registration": "Course Registration and Enrollment Limits for Full Classes",
+    "Sign in with school email": "Allow students to sign in with their university email and password",
+    "Reset forgotten password": "Reject password reset requests when the link is more than 15 minutes old",
+    "Stop signup when class is full": "Prevent students from enrolling in a course when no seats are available",
+    "Normal student login": "Verify that valid university credentials open the student home page",
+    "Old password reset link": "Verify that an expired reset link cannot change the student’s password",
+    "Try to join a full course": "Verify that a full course displays a warning and leaves the student unenrolled",
+}
+
+
+def refresh_demo_titles(project: Project) -> None:
+    for epic in project.epics:
+        epic.title = DEMO_TITLES.get(epic.title, epic.title)
+        for req in epic.requirements:
+            req.title = DEMO_TITLES.get(req.title, req.title)
+            for case in req.tests:
+                case.title = DEMO_TITLES.get(case.title, case.title)
+
+
 def create_app(
     database_url: Optional[str] = None,
     app_users_raw: Optional[str] = None,
@@ -1233,7 +1255,14 @@ def create_app(
         with Session(engine) as db:
             existing = db.scalar(select(Project).where(Project.name == demo_name))
             if existing is not None:
-                flash("Demo project is already loaded.")
+                # Loading child collections can otherwise flush earlier title edits.
+                with db.no_autoflush:
+                    refresh_demo_titles(existing)
+                if any(db.is_modified(item) for item in db.dirty):
+                    db.commit()
+                    flash("Demo titles updated. Test history preserved.")
+                else:
+                    flash("Demo project is already loaded.")
                 return redirect(url_for("home", _anchor=f"project-{existing.id}"))
 
             project = Project(
@@ -1245,15 +1274,15 @@ def create_app(
 
             ep_auth = Epic(
                 project_id=project.id,
-                title="Student Login",
-                description="Simple sign-in and password reset for students.",
+                title=DEMO_TITLES["Student Login"],
+                description="Students use their university account to access the portal and recover a forgotten password.",
                 priority="critical",
                 priority_rank=1,
             )
             ep_course = Epic(
                 project_id=project.id,
-                title="Course Registration",
-                description="Choosing courses and checking free seats.",
+                title=DEMO_TITLES["Course Registration"],
+                description="Students can check the number of available seats before they try to enroll in a course.",
                 priority="high",
                 priority_rank=2,
             )
@@ -1263,7 +1292,7 @@ def create_app(
             req1 = Requirement(
                 epic_id=ep_auth.id,
                 code="REQ-01",
-                title="Sign in with school email",
+                title=DEMO_TITLES["Sign in with school email"],
                 description="Students can log in using their school email and password.",
                 acceptance_criteria="- Correct password opens the home page\n- Wrong password shows an error message",
                 priority="critical",
@@ -1271,17 +1300,17 @@ def create_app(
             req2 = Requirement(
                 epic_id=ep_auth.id,
                 code="REQ-02",
-                title="Reset forgotten password",
+                title=DEMO_TITLES["Reset forgotten password"],
                 description="Old password reset links should stop working after 15 minutes.",
-                acceptance_criteria="- An old reset link is rejected with a clear message",
+                acceptance_criteria="- The portal displays an expiration message after 15 minutes.\n- Saving a new password with the expired link leaves the current password unchanged.",
                 priority="high",
             )
             req3 = Requirement(
                 epic_id=ep_course.id,
                 code="REQ-03",
-                title="Stop signup when class is full",
+                title=DEMO_TITLES["Stop signup when class is full"],
                 description="Students cannot join a course if there are no free seats left.",
-                acceptance_criteria="- Full class shows a message instead of adding the student",
+                acceptance_criteria="- The portal displays a course-full warning.\n- The student remains unenrolled and the seat count stays at zero.",
                 priority="medium",
             )
             db.add_all([req1, req2, req3])
@@ -1290,23 +1319,23 @@ def create_app(
             tc1 = TestCase(
                 requirement_id=req1.id,
                 code="TC-01",
-                title="Normal student login",
+                title=DEMO_TITLES["Normal student login"],
                 preconditions="Student account is active",
-                description="Check normal login flow.",
+                description="Confirm that a student with an active account can reach the home page without a sign-in error.",
             )
             tc2 = TestCase(
                 requirement_id=req2.id,
                 code="TC-02",
-                title="Old password reset link",
+                title=DEMO_TITLES["Old password reset link"],
                 preconditions="Reset link is older than 15 minutes",
-                description="Check that old links do not work.",
+                description="Check that the portal explains why the link expired and keeps the current password unchanged.",
             )
             tc3 = TestCase(
                 requirement_id=req3.id,
                 code="TC-03",
-                title="Try to join a full course",
+                title=DEMO_TITLES["Try to join a full course"],
                 preconditions="Class has 0 free seats",
-                description="Check full class seat limit.",
+                description="Check the seat count before enrollment, then confirm that the course stays off the student’s schedule.",
             )
             db.add_all([tc1, tc2, tc3])
             db.flush()
@@ -1333,7 +1362,7 @@ def create_app(
                 test_case_id=tc2.id,
                 step_order=2,
                 action="Enter a new password and click Save",
-                expected_result="System rejects the old link",
+                expected_result="The portal rejects the request and keeps the current password unchanged.",
             )
             s3a = TestStep(
                 test_case_id=tc3.id,
@@ -1345,7 +1374,7 @@ def create_app(
                 test_case_id=tc3.id,
                 step_order=2,
                 action="Click the Join Course button",
-                expected_result="System blocks signup and shows full message",
+                expected_result="The portal explains that the course is full and leaves the student’s schedule unchanged.",
             )
             db.add_all([s1a, s1b, s2a, s2b, s3a, s3b])
             db.flush()
@@ -1412,7 +1441,7 @@ def create_app(
             sprint = Sprint(
                 project_id=project.id,
                 name="Sprint 1 - Core MVP",
-                goal="Finish student login and course signup checks",
+                goal="Verify student sign-in, password reset link expiration, and enrollment limits for full courses",
                 start_date="2026-12-08",
                 end_date="2026-12-22",
                 state="active",
