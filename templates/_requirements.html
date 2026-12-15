@@ -1,0 +1,87 @@
+{% for epic in project.epics %}
+  {% if not epic_filter or epic.id == epic_filter %}
+  <section class="group" id="epic-{{ epic.id }}">
+    <a class="jump" href="{{ workspace_url('epics', 'epic-' ~ epic.id) }}">#{{ epic.priority_rank }} · {{ epic.title }}</a>
+    {% if perms.manage_requirements %}
+      <details>
+        <summary>+ Add requirement</summary>
+        <form method="post" action="/epics/{{ epic.id }}/requirements{{ archive_query }}" style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+          <div class="actions" style="width:100%;">
+            <input name="code" placeholder="Code (auto)" style="width:110px;" />
+            {{ counted_field("title", hint="Requirement title (e.g., User can reset password)") }}
+            <select name="priority">
+              <option value="critical">Critical</option>
+              <option value="high" selected>High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+          {{ counted_field("description", hint="Description (optional)") }}
+          <textarea name="acceptance_criteria" rows="2" placeholder="Acceptance criteria (optional)"></textarea>
+          <div><button class="primary" type="submit">{{ icon('plus') }}Add Requirement</button></div>
+        </form>
+      </details>
+    {% endif %}
+    {% for req in filtered_reqs[epic.id] %}
+      <div class="req" data-result="{{ req_statuses[req.id] }}" id="req-{{ req.id }}">
+        <div class="row-between">
+          <div>
+            <span class="code-chip"><span>Requirement</span> · {{ req.code }}</span>
+            <strong>{{ req.title }}</strong>
+            <span class="badge {{ req.priority }}">{{ req.priority|upper }}</span>
+            <span class="badge {{ req_statuses[req.id] }}">{{ req_statuses[req.id].replace('_', ' ')|upper }}</span>
+
+          </div>
+        {% if perms.manage_requirements %}
+          <div class="actions">
+            {% include "_requirements_actions.html" %}
+          </div>
+        {% endif %}
+      </div>
+      {% if req.description %}
+        {{ description_preview(req.description) }}
+      {% endif %}
+      {% if req.acceptance_criteria %}
+        <div class="criteria"><strong>Acceptance Criteria</strong>&#10;{{ req.acceptance_criteria }}</div>
+      {% endif %}
+        <div class="linked-heading">
+          <span>Test Cases</span><span class="section-count">{{ req.tests|length }}</span>
+          <a href="{{ workspace_url('tests', 'req-' ~ req.id) }}">View test cases →</a>
+        </div>
+        {% if req.tests %}
+          <div class="linked-list">
+            {% for tc in req.tests %}
+              <div class="linked-item">
+                {{ linked_record(tc, workspace_url('tests', 'tc-' ~ tc.id), test_statuses[tc.id]) }}
+                {% if perms.manage_tests %}
+                  <div class="actions">
+                    {% with return_to=workspace_url('requirements', 'req-' ~ req.id) %}
+                      {% include "_tests_actions.html" %}
+                    {% endwith %}
+                  </div>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="hint">No test cases linked yet.</p>
+        {% endif %}
+        {% if req.sprint_links %}
+          <div class="context-links">
+            <span class="muted">Sprints</span>
+            {% for link in req.sprint_links %}
+              <a href="{{ workspace_url('sprints', 'sprint-' ~ link.sprint_id) }}">{{ link.sprint.name }} →</a>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    {% else %}
+      {% if q or priority_filter %}
+        <p class="muted" style="margin:8px 0 0;">No requirements match the current filter.</p>
+      {% endif %}
+    {% endfor %}
+  </section>
+  {% endif %}
+{% else %}
+  <p class="muted" style="margin:10px 0 0;">No epics yet.</p>
+{% endfor %}

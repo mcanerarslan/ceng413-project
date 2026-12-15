@@ -1,0 +1,38 @@
+{% call editor("requirements", req.id, "Edit Requirement", return_to) %}
+  <label class="edit-row">
+    <span>Code</span>
+    <input name="code" value="{{ req.code }}" required />
+  </label>
+  <label class="edit-row">
+    <span>Title</span>
+    {{ counted_field("title", value=req.title) }}
+  </label>
+  <label class="edit-row">
+    <span>Priority</span>
+    <select name="priority">
+      {% for p in ['critical', 'high', 'medium', 'low'] %}
+        <option value="{{ p }}" {% if req.priority == p %}selected{% endif %}>{{ p|capitalize }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="edit-row">
+    <span>Epic</span>
+    <select name="epic_id">
+      {% for ep_opt in project.epics %}
+        <option value="{{ ep_opt.id }}" {% if ep_opt.id == req.epic_id %}selected{% endif %}>{{ ep_opt.title }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="edit-row">
+    <span>Description</span>
+    {{ counted_field("description", value=req.description, hint="Description") }}
+  </label>
+  <label class="edit-row">
+    <span>Criteria</span>
+    <textarea name="acceptance_criteria" rows="2" placeholder="Acceptance criteria">{{ req.acceptance_criteria }}</textarea>
+  </label>
+{% endcall %}
+<form method="post" action="/requirements/{{ req.id }}/delete{{ archive_query }}" data-confirm="Delete {{ req.code }} and all linked tests and runs? This also removes it from sprints." data-confirm-tr="{{ req.code }} ile bağlı testler ve koşumlar silinsin mi? Gereksinim sprintlerden de kaldırılacak." data-confirm-tone="danger">
+  {% if return_to %}<input type="hidden" name="next" value="{{ return_to }}" />{% endif %}
+  <button class="danger" type="submit">{{ icon('trash') }}Delete</button>
+</form>

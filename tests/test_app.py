@@ -119,7 +119,7 @@ def test_fr04_prioritized_epics(client):
         "/projects/1/epics",
         data={"title": "Billing Core", "priority": "critical", "priority_rank": "1"},
     )
-    page = client.get("/").data
+    page = client.get("/?page=epics").data
     assert b"#1" in page and b"Billing Core" in page
     assert page.index(b"Billing Core") < page.index(b"Reporting")
 
@@ -128,11 +128,11 @@ def test_fr04_prioritized_epics(client):
         "/epics/1/edit",
         data={"title": "Analytics & Reports", "priority": "high", "priority_rank": "1"},
     )
-    assert b"Analytics &amp; Reports" in client.get("/").data
+    assert b"Analytics &amp; Reports" in client.get("/?page=epics").data
 
     # Delete epic
     client.post("/epics/2/delete")
-    assert b"Billing Core" not in client.get("/").data
+    assert b"Billing Core" not in client.get("/?page=epics").data
 
 
 def test_create_requirement_under_epic(client):
@@ -255,23 +255,23 @@ def test_ordered_steps_add_edit_reorder_delete(client):
         "/tests/1/steps",
         data={"action": "Verify welcome banner", "expected_result": "Name shown"},
     )
-    page = client.get("/").data
+    page = client.get("/?page=tests").data
     assert b"Step 1:</strong> Open login page" in page
     assert b"Step 2:</strong> Enter credentials" in page
     assert b"Step 3:</strong> Verify welcome banner" in page
 
     # Move step 2 up -> becomes Step 1
     client.post("/steps/2/move", data={"direction": "up"})
-    reordered = client.get("/").data
+    reordered = client.get("/?page=tests").data
     assert b"Step 1:</strong> Enter credentials" in reordered
     assert b"Step 2:</strong> Open login page" in reordered
 
     # Edit step and delete first step -> remaining renumber cleanly
     client.post("/steps/1/edit", data={"action": "Navigate to /login", "expected_result": "200 OK"})
-    assert b"Navigate to /login" in client.get("/").data
+    assert b"Navigate to /login" in client.get("/?page=tests").data
 
     client.post("/steps/2/delete")
-    after_del = client.get("/").data
+    after_del = client.get("/?page=tests").data
     assert b"Enter credentials" not in after_del
     assert b"Step 1:</strong> Navigate to /login" in after_del
     assert b"Step 2:</strong> Verify welcome banner" in after_del
@@ -369,7 +369,7 @@ def test_create_edit_delete_sprint_and_assign_requirements(client):
     # Delete sprint (requirement itself stays intact under epic)
     deleted = client.post("/sprints/1/delete", follow_redirects=True)
     assert b"Sprint 1 - Core Auth" not in deleted.data
-    assert b"User login" in deleted.data
+    assert b"User login" in client.get("/?page=requirements").data
 
 
 def test_remove_requirement_from_sprint_and_state_transitions(client):
@@ -421,7 +421,7 @@ def test_test_execution_derives_test_and_requirement_statuses(client):
     )
 
     # Before running, requirement is WAITING FOR TESTS
-    initial = client.get("/").data
+    initial = client.get("/?page=requirements").data
     assert b"WAITING FOR TESTS" in initial
 
     # Start test run
@@ -511,12 +511,12 @@ def test_live_sprint_board_summary_and_execution_history_demo_flow(client):
     assert "Execution History (2 runs)" in board_fail
     assert "Run #2" in board_fail and "Run #1" in board_fail
 
-    # Home page also displays live sprint summary KPI pills and execution history
-    home_html = client.get("/").data.decode()
-    assert "Total: 1" in home_html
-    assert "Failed: 1" in home_html
-    assert "Execution History (2 runs)" in home_html
-    assert "Redirect loop" in home_html
+    sprints = client.get("/?page=sprints").get_data(as_text=True)
+    history = client.get("/?page=runs").get_data(as_text=True)
+    assert "Total: 1" in sprints
+    assert "Failed: 1" in sprints
+    assert "Execution History (2 runs)" in history
+    assert "Redirect loop" in history
 
 
 def test_delete_project_cascades_cleanly(client):
@@ -535,15 +535,16 @@ def test_delete_project_cascades_cleanly(client):
 def test_demo_refresh_expands_original_titles_and_preserves_edits_and_runs(client):
     client.post("/demo/seed")
     client.post("/requirements/3/edit", data={"title": "Stop signup when class is full"})
-    refreshed = client.post("/demo/seed", follow_redirects=True)
+    client.post("/demo/seed")
+    refreshed = client.get("/?page=requirements")
     assert b"Prevent students from enrolling" in refreshed.data
     client.post("/tests/3/edit", data={"title": "Try to join a full course"})
     client.post("/tests/1/edit", data={"title": "Custom sign-in check"})
 
     home = client.post("/demo/seed", follow_redirects=True).get_data(as_text=True)
     assert "Demo titles updated" in home
-    assert "Old link still changed the password" in home
-    for page in (home, client.get("/sprints/1/board").get_data(as_text=True)):
+    assert "Old link still changed the password" in client.get("/?page=runs").get_data(as_text=True)
+    for page in (client.get("/?page=tests").get_data(as_text=True), client.get("/sprints/1/board").get_data(as_text=True)):
         assert "Requirement</span> · REQ-03" in page
         assert "Test Case</span> · TC-03" in page
         assert "Prevent students from enrolling in a course when no seats are available" in page
@@ -629,3 +630,210 @@ def test_rbac_qa_cannot_delete_requirement_and_admin_can_switch_roles():
         assert c.post("/tests/1/runs").status_code == 403
     finally:
         test_app.extensions["engine"].dispose()
+
+
+def test_workspace_pages_and_archived_navigation(client):
+    client.post("/demo/seed")
+    actions = {
+        "projects": "/projects/1/edit",
+        "epics": "/epics/1/edit",
+        "requirements": "/requirements/1/edit",
+        "tests": "/tests/1/edit",
+        "sprints": "/sprints/1/edit",
+        "runs": "/runs/1/edit",
+    }
+    linked = {"projects": "epics", "epics": "requirements", "requirements": "tests"}
+    for page, action in actions.items():
+        html = client.get(f"/?page={page}").get_data(as_text=True)
+        assert f'href="/?page={page}" aria-current="page"' in html
+        expected = [action, actions[linked[page]]] if page in linked else [action]
+        assert [a for a in actions.values() if f'action="{a}"' in html] == expected
+        for target in expected:
+            assert f'action="{target[:-4]}delete"' in html
+    client.post("/projects/1/archive")
+    assert b"Campus Portal (Demo)" not in client.get("/?page=epics").data
+    updated = client.post("/epics/1/edit?show_archived=1", data={"title": "Archived epic"},
+                          follow_redirects=True)
+    assert b"Archived epic" in updated.data
+    assert b'/?page=tests&amp;show_archived=1' in updated.data
+
+
+def test_run_history_changes_and_board_fallback(client):
+    client.post("/projects", data={"name": "Portal"})
+    client.post("/projects/1/epics", data={"title": "Auth"})
+    client.post("/epics/1/requirements", data={"title": "Login"})
+    client.post("/projects/1/sprints", data={"name": "Sprint"})
+    client.post("/sprints/1/requirements", data={"requirement_id": 1})
+    client.post("/requirements/1/tests", data={"title": "Sign in", "steps": "Open | OK"})
+    client.post("/tests/1/runs")
+    client.post("/tests/1/runs")
+    client.post("/step-results/2", data={"status": "failed", "actual_result": "Server timed out during submission"})
+    client.post("/step-results/1", data={"status": "passed"})
+    history = client.post("/runs/1/edit", data={"notes": "First attempt"}, follow_redirects=True)
+    assert b"First attempt" in history.data
+    assert b'form method="post" action="/runs/1/delete" data-confirm=' in history.data
+
+    def board_column():
+        html = client.get("/sprints/1/board").get_data(as_text=True)
+        return html.split('id="board-req-1"')[0].rsplit('data-column="', 1)[1].split('"')[0]
+
+    assert board_column() == "failed"
+    remaining = client.post("/runs/2/delete", follow_redirects=True)
+    assert b"Server timed out during submission" not in remaining.data and b"First attempt" in remaining.data
+    assert board_column() == "verified"
+    client.post("/runs/1/delete")
+    assert board_column() == "waiting_for_tests"
+
+
+def test_ba_cannot_modify_runs(client):
+    client.post("/demo/seed")
+    client.post("/session/role", data={"role": "ba"})
+    assert b'action="/runs/1/edit"' not in client.get("/?page=runs").data
+    for path in ("/runs/1/edit", "/runs/1/delete", "/step-results/1"):
+        assert client.post(path).status_code == 403
+
+
+def test_linked_records_show_latest_status_and_open_related_pages(client):
+    client.post("/projects", data={"name": "Campus"})
+    client.post("/projects/1/epics", data={"title": "Access"})
+    empty = client.get("/?page=epics").get_data(as_text=True)
+    assert "No requirements linked yet." in empty
+    client.post("/epics/1/requirements", data={"title": "Reset access"})
+    client.post("/requirements/1/tests", data={"title": "Expired token", "steps": "Submit | Reject"})
+    client.post("/projects/1/sprints", data={"name": "First release"})
+    client.post("/sprints/1/requirements", data={"requirement_id": 1})
+
+    def linked_row(page, target):
+        html = client.get(f"/?page={page}").get_data(as_text=True)
+        return html.split(f'class="linked-row" href="/?page={target}"')[1].split("</a>")[0]
+
+    assert "Access" in linked_row("projects", "epics#epic-1")
+    row = linked_row("epics", "requirements#req-1")
+    assert "REQ-01" in row and "Reset access" in row and "WAITING FOR TESTS" in row
+    client.post("/tests/1/runs")
+    client.post("/step-results/1", data={"status": "failed"})
+    assert "FAILED" in linked_row("epics", "requirements#req-1")
+    case = linked_row("requirements", "tests#tc-1")
+    assert "Expired token" in case and "FAILED" in case
+    assert b'href="/?page=runs#run-1"' in client.get("/?page=tests").data
+    assert b'href="/sprints/1/board#board-req-1"' in client.get("/?page=runs").data
+    client.post("/step-results/1", data={"status": "passed"})
+    assert "VERIFIED" in linked_row("epics", "requirements#req-1")
+    assert "PASSED" in linked_row("requirements", "tests#tc-1")
+
+
+def test_demo_notes_follow_status_and_preserve_manual_text(client):
+    client.post("/demo/seed")
+    fresh = client.post("/tests/3/runs", follow_redirects=True).get_data(as_text=True)
+    assert 'value="Check the seat count."' in fresh
+    assert 'value="Check enrollment."' in fresh
+    assert "Try to enroll in a course with no seats left." in fresh
+    client.post("/step-results/5", data={"status": "failed", "actual_result": "Check the seat count."})
+    assert b'One seat shown instead of zero.' in client.get("/sprints/1/board").data
+    client.post("/step-results/5", data={"status": "passed"})
+    client.post("/step-results/6", data={"status": "failed", "actual_result": "My own note"})
+    client.post("/runs/3/edit", data={"notes": "Manual summary"})
+    client.post("/demo/seed")
+    page = client.get("/?page=runs").get_data(as_text=True)
+    assert 'value="Zero seats shown."' in page
+    assert 'value="My own note"' in page
+    assert "Manual summary" in page
+
+
+def test_regular_runs_do_not_receive_demo_notes(client):
+    client.post("/projects", data={"name": "Separate workspace"})
+    client.post("/projects/1/epics", data={"title": "Access"})
+    client.post("/epics/1/requirements", data={"title": "Login"})
+    client.post("/requirements/1/tests", data={"title": "Login test", "steps": "Open the login page"})
+    page = client.post("/tests/1/runs", follow_redirects=True).data
+    assert b'name="actual_result" value=""' in page
+    assert b"Check sign-in with an active student account." not in page
+
+
+@pytest.mark.parametrize("page", ["/?page=runs", "/sprints/1/board"])
+@pytest.mark.parametrize("outcome", ["passed", "failed"])
+def test_undo_step_restores_choices_and_keeps_note(client, page, outcome):
+    client.post("/demo/seed")
+    client.post("/tests/3/runs")
+
+    def controls():
+        html = client.get(page).get_data(as_text=True)
+        return html.split('id="result-5"', 1)[1].split('id="result-6"', 1)[0]
+
+    pending = controls()
+    assert 'value="passed"' in pending and 'value="failed"' in pending
+    assert 'value="not_run"' not in pending
+    client.post("/step-results/5", data={"status": outcome})
+    done = controls()
+    for choice in ("passed", "failed"):
+        assert (f'value="{choice}"' in done) == (outcome == "failed")
+    assert 'value="not_run"' in done and 'name="note_only"' in done
+    client.post("/step-results/5", data={"note_only": "1", "actual_result": "Custom observation"})
+    assert f'class="badge {outcome}"' in controls()
+    client.post("/step-results/6", data={"status": "passed"})
+    if outcome == "failed":
+        client.post("/step-results/5", data={"status": "passed"})
+        corrected = controls()
+        assert 'class="badge passed"' in corrected and 'value="not_run"' in corrected
+        assert 'class="pass-btn"' not in corrected and 'class="fail-btn"' not in corrected
+        html = client.get(page).get_data(as_text=True)
+        if page == "/sprints/1/board":
+            assert 'data-result="verified" id="board-req-3"' in html
+        else:
+            assert 'data-result="passed" id="run-3"' in html
+    client.post("/step-results/5", data={"status": "not_run"})
+    reset = controls()
+    assert 'value="Custom observation"' in reset
+    assert 'value="passed"' in reset and 'value="failed"' in reset
+    assert 'value="not_run"' not in reset
+    html = client.get(page).get_data(as_text=True)
+    assert 'class="badge passed"' in html.split('id="result-6"', 1)[1]
+    assert 'data-result="not_run"' in html
+
+
+def test_manage_linked_requirement_by_role(client):
+    client.post("/demo/seed")
+    client.post("/session/role", data={"role": "qa"})
+    readonly = client.get("/?page=requirements").get_data(as_text=True)
+    assert "Read only" in readonly and "PM / BA" in readonly
+    for page in ("epics", "requirements"):
+        html = client.get(f"/?page={page}").get_data(as_text=True)
+        assert 'action="/requirements/1/edit"' not in html
+        assert 'action="/requirements/1/delete"' not in html
+    client.post("/session/role", data={"role": "ba"})
+    target = "/?page=epics#epic-1"
+    edited = client.post("/requirements/1/edit", data={"title": "Updated login", "next": target})
+    assert edited.location == target
+    assert b"Updated login" in client.get(target).data
+    deleted = client.post("/requirements/1/delete", data={"next": target})
+    assert deleted.location == target
+    assert b"Updated login" not in client.get(target).data
+    assert b'id="board-req-1"' not in client.get("/sprints/1/board").data
+
+
+@pytest.mark.parametrize("endpoint", [
+    "/projects/1/epics", "/epics/1/edit",
+    "/epics/1/requirements", "/requirements/1/edit",
+    "/requirements/1/tests", "/tests/1/edit",
+])
+def test_record_text_limits(client, endpoint):
+    client.post("/demo/seed")
+    data = {"title": "T" * 128, "description": "A" * 2048}
+    for field in data:
+        invalid = dict(data)
+        invalid[field] += "x"
+        result = client.post(endpoint, data=invalid)
+        assert result.status_code == 400
+        assert result.json["field"] == field
+    saved = client.post(endpoint, data=data, follow_redirects=True)
+    assert saved.status_code == 200
+    assert data["title"].encode() in saved.data
+    assert data["description"].encode() in saved.data
+
+
+def test_project_description_limit_and_line_endings(client):
+    data = {"name": "Long project", "description": "x\r\n" * 1023 + "yz"}
+    assert client.post("/projects", data=data).status_code == 302
+    data["description"] += "x"
+    assert client.post("/projects/1/edit", data=data).status_code == 400
+    assert b"Long project" in client.get("/").data

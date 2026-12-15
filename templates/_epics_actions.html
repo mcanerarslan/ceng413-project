@@ -1,0 +1,28 @@
+{% call editor("epics", epic.id, "Edit Epic", return_to) %}
+  <label class="edit-row">
+    <span>Title</span>
+    {{ counted_field("title", value=epic.title) }}
+  </label>
+  <div class="edit-pair">
+    <label class="edit-row">
+      <span>Priority</span>
+      <select name="priority">
+        {% for p in ['critical', 'high', 'medium', 'low'] %}
+          <option value="{{ p }}" {% if epic.priority == p %}selected{% endif %}>{{ p|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="edit-row">
+      <span>Rank</span>
+      <input name="priority_rank" type="number" min="1" value="{{ epic.priority_rank }}" />
+    </label>
+  </div>
+  <label class="edit-row">
+    <span>Description</span>
+    {{ counted_field("description", value=epic.description, hint="Description") }}
+  </label>
+{% endcall %}
+<form method="post" action="/epics/{{ epic.id }}/delete{{ archive_query }}" data-confirm="Delete “{{ epic.title }}” and all its requirements, tests and runs?" data-confirm-tr="“{{ epic.title }}” ile bağlı gereksinimler, testler ve koşumlar silinsin mi?" data-confirm-tone="danger">
+  {% if return_to %}<input type="hidden" name="next" value="{{ return_to }}" />{% endif %}
+  <button class="danger" type="submit">{{ icon('trash') }}Delete</button>
+</form>

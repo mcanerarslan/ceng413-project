@@ -1,0 +1,22 @@
+{% call editor("tests", tc.id, "Edit Test Case", return_to) %}
+  <label class="edit-row">
+    <span>Code</span>
+    <input name="code" value="{{ tc.code }}" required />
+  </label>
+  <label class="edit-row">
+    <span>Title</span>
+    {{ counted_field("title", value=tc.title) }}
+  </label>
+  <label class="edit-row">
+    <span>Precond.</span>
+    <input name="preconditions" value="{{ tc.preconditions }}" placeholder="Preconditions" />
+  </label>
+  <label class="edit-row">
+    <span>Description</span>
+    {{ counted_field("description", value=tc.description, hint="Description") }}
+  </label>
+{% endcall %}
+<form method="post" action="/tests/{{ tc.id }}/delete{{ archive_query }}" data-confirm="Delete {{ tc.code }} and its execution history?" data-confirm-tr="{{ tc.code }} ve koşum geçmişi silinsin mi?" data-confirm-tone="danger">
+  {% if return_to %}<input type="hidden" name="next" value="{{ return_to }}" />{% endif %}
+  <button class="danger" type="submit">{{ icon('trash') }}Delete</button>
+</form>

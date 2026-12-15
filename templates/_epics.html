@@ -1,0 +1,60 @@
+{% if perms.manage_epics %}
+  <details>
+    <summary>+ Add prioritized epic</summary>
+    <form class="inline" method="post" action="/projects/{{ project.id }}/epics{{ archive_query }}">
+      {{ counted_field("title", hint="Epic title (e.g., User Authentication)") }}
+      <select name="priority">
+        <option value="critical">Critical</option>
+        <option value="high" selected>High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+      </select>
+      <input name="priority_rank" type="number" min="1" placeholder="Rank" style="width:80px;" />
+      {{ counted_field("description", hint="Description (optional)") }}
+      <button class="primary" type="submit">{{ icon('plus') }}Add Epic</button>
+    </form>
+  </details>
+{% endif %}
+{% for epic in project.epics %}
+  <div class="epic" id="epic-{{ epic.id }}">
+    <div class="row-between">
+      <div>
+        <span class="layer-tag epic">Epic</span>
+        <strong>#{{ epic.priority_rank }} · {{ epic.title }}</strong>
+        <span class="badge {{ epic.priority }}">{{ epic.priority|upper }}</span>
+        {% if epic.description %}
+          {{ description_preview(epic.description) }}
+        {% endif %}
+      </div>
+    {% if perms.manage_epics %}
+      <div class="actions">
+        {% include "_epics_actions.html" %}
+      </div>
+    {% endif %}
+  </div>
+    <div class="linked-heading">
+      <span>Requirements</span><span class="section-count">{{ epic.requirements|length }}</span>
+      <a href="{{ url_for('home', page='requirements', epic_id=epic.id, show_archived=1 if show_archived else none, _anchor='epic-' ~ epic.id) }}">View requirements →</a>
+    </div>
+    {% if epic.requirements %}
+      <div class="linked-list">
+        {% for req in epic.requirements %}
+          <div class="linked-item">
+            {{ linked_record(req, workspace_url('requirements', 'req-' ~ req.id), req_statuses[req.id]) }}
+            {% if perms.manage_requirements %}
+              <div class="actions">
+                {% with return_to=workspace_url('epics', 'epic-' ~ epic.id) %}
+                  {% include "_requirements_actions.html" %}
+                {% endwith %}
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="hint">No requirements linked yet.</p>
+    {% endif %}
+  </div>
+{% else %}
+  <p class="muted" style="margin:10px 0 0;">No epics yet.</p>
+{% endfor %}

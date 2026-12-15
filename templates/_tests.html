@@ -1,0 +1,109 @@
+{% for req in project_reqs[project.id] %}
+  <section class="group" id="req-{{ req.id }}">
+    <a class="jump" href="{{ workspace_url('requirements', 'req-' ~ req.id) }}"><span class="code-chip"><span>Requirement</span> · {{ req.code }}</span> {{ req.title }}</a>
+    <span class="badge archived">{{ req.tests|length }} test{{ '' if req.tests|length == 1 else 's' }}</span>
+    {% if perms.manage_tests %}
+      <details>
+        <summary>+ Add test case</summary>
+        <form method="post" action="/requirements/{{ req.id }}/tests{{ archive_query }}" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
+          <div class="actions" style="width:100%;">
+            <input name="code" placeholder="Code (auto)" style="width:100px;" />
+            {{ counted_field("title", hint="Test case title (e.g., Valid password login)") }}
+          </div>
+          <input name="preconditions" placeholder="Preconditions (optional)" />
+          {{ counted_field("description", hint="Description (optional)") }}
+          <textarea name="steps" rows="2" placeholder="Initial ordered steps (one per line, optional: Action | Expected Result)"></textarea>
+          <div><button class="primary" type="submit">{{ icon('plus') }}Add Test Case</button></div>
+        </form>
+      </details>
+    {% endif %}
+    {% for tc in req.tests %}
+      <div class="tc-box" data-result="{{ test_statuses[tc.id] }}" id="tc-{{ tc.id }}">
+        <div class="row-between">
+          <div>
+            <span class="code-chip"><span>Test Case</span> · {{ tc.code }}</span>
+            <strong>{{ tc.title }}</strong>
+            <span class="badge {{ test_statuses[tc.id] }}">{{ test_statuses[tc.id].replace('_', ' ')|upper }}</span>
+          </div>
+          <div class="actions">
+            <a class="btn-link" href="{{ workspace_url('runs', 'tc-' ~ tc.id) }}">Test Runs</a>
+            {% if perms.run_tests %}
+              <form method="post" action="/tests/{{ tc.id }}/runs{{ archive_query }}">
+                <button class="primary" type="submit">{{ icon('play') }}Run Test</button>
+              </form>
+            {% endif %}
+            {% if perms.manage_tests %}
+              <form method="post" action="/tests/{{ tc.id }}/copy{{ archive_query }}">
+                <button type="submit">{{ icon('copy') }}Copy</button>
+              </form>
+              {% include "_tests_actions.html" %}
+            {% endif %}
+        </div>
+      </div>
+      {% if tc.preconditions %}
+        <div class="muted" style="margin-top:4px;"><strong>Preconditions:</strong> {{ tc.preconditions }}</div>
+      {% endif %}
+      {% if tc.description %}
+        {{ description_preview(tc.description) }}
+      {% endif %}
+
+      {% if tc.runs %}
+        <div class="context-links">
+          <span class="muted">Latest run</span>
+          <a href="{{ workspace_url('runs', 'run-' ~ tc.runs[0].id) }}">#{{ tc.runs[0].id }} · {{ tc.runs[0].started_at }} →</a>
+          {% for result in tc.runs[0].step_results if result.status == 'failed' %}
+            <span class="badge failed"><span>Failed step</span> {{ result.step_order }} · {{ result.action }}</span>
+          {% endfor %}
+        </div>
+      {% endif %}
+      {% for step in tc.steps %}
+        <div class="step-row">
+          <div>
+            <strong>Step {{ step.step_order }}:</strong> {{ step.action }}
+            {% if step.expected_result %}
+              <span class="muted">→ Expected: {{ step.expected_result }}</span>
+            {% endif %}
+          </div>
+          {% if perms.manage_tests %}
+            <div class="actions">
+              <form method="post" action="/steps/{{ step.id }}/move{{ archive_query }}">
+                <input type="hidden" name="direction" value="up" />
+                <button type="submit" {% if loop.first %}disabled{% endif %} title="Move up">{{ icon('up') }}</button>
+              </form>
+              <form method="post" action="/steps/{{ step.id }}/move{{ archive_query }}">
+                <input type="hidden" name="direction" value="down" />
+                <button type="submit" {% if loop.last %}disabled{% endif %} title="Move down">{{ icon('down') }}</button>
+              </form>
+              {% call editor("steps", step.id, "Edit Test Step") %}
+                <label class="edit-row">
+                  <span>Action</span>
+                  <input name="action" value="{{ step.action }}" required />
+                </label>
+                <label class="edit-row">
+                  <span>Expected</span>
+                  <input name="expected_result" value="{{ step.expected_result }}" placeholder="Expected result" />
+                </label>
+              {% endcall %}
+              <form method="post" action="/steps/{{ step.id }}/delete{{ archive_query }}" data-confirm="Delete step {{ step.step_order }}?" data-confirm-tr="{{ step.step_order }}. adım silinsin mi?" data-confirm-tone="danger">
+                <button class="danger" type="submit">{{ icon('trash') }}Delete</button>
+              </form>
+            </div>
+          {% endif %}
+          </div>
+        {% endfor %}
+        {% if perms.manage_tests %}
+          <details>
+            <summary>+ Add step</summary>
+            <form class="inline" method="post" action="/tests/{{ tc.id }}/steps{{ archive_query }}">
+              <input name="action" placeholder="Step action..." required style="flex:1;" />
+              <input name="expected_result" placeholder="Expected result (optional)" style="flex:1;" />
+              <button class="primary" type="submit">{{ icon('plus') }}Add Step</button>
+            </form>
+          </details>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </section>
+{% else %}
+  <a class="jump" href="{{ workspace_url('requirements', 'project-' ~ project.id) }}">Requirements</a>
+{% endfor %}

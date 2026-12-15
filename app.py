@@ -148,6 +148,9 @@ def init_database(engine) -> None:
         Base.metadata.create_all(engine, checkfirst=True)
 
 
+TEXT_LIMITS = {"title": 128, "description": 2048}
+
+
 class Base(DeclarativeBase):
     pass
 
@@ -332,13 +335,72 @@ DEMO_TITLES = {
 }
 
 
-def refresh_demo_titles(project: Project) -> None:
+DEMO_NAME = "Campus Portal (Demo)"
+# Each demo step has a prompt before execution and sample observations for both outcomes.
+DEMO_NOTES = {
+    "Open the login page": {
+        "not_run": "Check the login form.",
+        "passed": "Login form appeared.",
+        "failed": "Login form was missing.",
+    },
+    "Enter valid email and password": {
+        "not_run": "Check the redirect.",
+        "passed": "Student home opened.",
+        "failed": "Valid login rejected.",
+    },
+    "Open the old reset link": {
+        "not_run": "Check expiry warning.",
+        "passed": "Expiry warning shown.",
+        "failed": "No expiry warning.",
+    },
+    "Enter a new password and click Save": {
+        "not_run": "Check password change.",
+        "passed": "Password unchanged.",
+        "failed": "Old link still changed the password",
+    },
+    "Select the full course": {
+        "not_run": "Check the seat count.",
+        "passed": "Zero seats shown.",
+        "failed": "One seat shown instead of zero.",
+    },
+    "Click the Join Course button": {
+        "not_run": "Check enrollment.",
+        "passed": "Full course blocked.",
+        "failed": "Enrolled despite no seats.",
+    },
+}
+DEMO_RUN_NOTES = {
+    "TC-01": "Check sign-in with an active student account.",
+    "TC-02": "Use a reset link older than 15 minutes.",
+    "TC-03": "Try to enroll in a course with no seats left.",
+}
+
+
+def fill_demo_notes(run: TestRun) -> None:
+    case = run.test_case
+    if case.requirement.epic.project.name != DEMO_NAME or case.code not in DEMO_RUN_NOTES:
+        return
+    if not run.notes.strip():
+        run.notes = DEMO_RUN_NOTES[case.code]
+    for step in run.step_results:
+        samples = DEMO_NOTES.get(step.action)
+        if samples and (
+            not step.actual_result.strip()
+            or step.actual_result in samples.values()
+            or (step.action == "Open the old reset link" and step.actual_result == "Reset page opened")
+        ):
+            step.actual_result = samples[step.status]
+
+
+def refresh_demo_data(project: Project) -> None:
     for epic in project.epics:
         epic.title = DEMO_TITLES.get(epic.title, epic.title)
         for req in epic.requirements:
             req.title = DEMO_TITLES.get(req.title, req.title)
             for case in req.tests:
                 case.title = DEMO_TITLES.get(case.title, case.title)
+                for run in case.runs:
+                    fill_demo_notes(run)
 
 
 def create_app(
@@ -427,6 +489,16 @@ def create_app(
             )
         return None
 
+    def validate_record(permission):
+        denied = require_permission(permission)
+        if denied:
+            return denied
+        for field, limit in TEXT_LIMITS.items():
+            value = request.form.get(field, "").replace("\r\n", "\n")
+            if len(value) > limit:
+                return jsonify(error="Text too long", field=field, limit=limit), 400
+        return None
+
     @flask_app.route("/login", methods=["GET", "POST"])
     def login():
         if not auth_enabled or session.get("user_email"):
@@ -467,8 +539,24 @@ def create_app(
         flash(f"Active role switched to {target.upper()}.")
         return redirect(safe_redirect_target(request.form.get("next"), url_for("home")))
 
+    pages = {
+        "projects": "Projects", "epics": "Epics", "requirements": "Requirements",
+        "tests": "Test Cases", "sprints": "Sprints", "runs": "Test Runs",
+    }
+
+    def workspace_url(page, anchor=None):
+        archived = "1" if request.args.get("show_archived") == "1" else None
+        return url_for("home", page=page, show_archived=archived, _anchor=anchor)
+
+    def record_redirect(fallback):
+        return redirect(safe_redirect_target(request.form.get("next"), fallback))
+
     @flask_app.get("/")
     def home():
+        page = request.args.get("page")
+        if page not in pages:
+            filters = ("q", "priority", "epic_id")
+            page = "requirements" if any(k in request.args for k in filters) else "projects"
         show_archived = request.args.get("show_archived", "0") == "1"
         q = (request.args.get("q") or "").strip()
         priority_filter = (request.args.get("priority") or "").strip().lower()
@@ -486,7 +574,6 @@ def create_app(
             project_reqs: dict[int, list[Requirement]] = {}
             sprint_req_ids: dict[int, set[int]] = {}
             sprint_summaries: dict[int, dict[str, int]] = {}
-            latest_runs: dict[int, Optional[TestRun]] = {}
             test_statuses: dict[int, str] = {}
             req_statuses: dict[int, str] = {}
 
@@ -499,9 +586,6 @@ def create_app(
                         p_reqs.append(req)
                         tc_statuses_for_req: list[str] = []
                         for tc in req.tests:
-                            _ = list(tc.steps)
-                            for run in tc.runs:
-                                _ = list(run.step_results)
                             latest = tc.runs[0] if tc.runs else None
                             if latest is not None:
                                 tc_status = derive_test_status(
@@ -509,7 +593,6 @@ def create_app(
                                 )
                             else:
                                 tc_status = "not_run"
-                            latest_runs[tc.id] = latest
                             test_statuses[tc.id] = tc_status
                             tc_statuses_for_req.append(tc_status)
                         req_statuses[req.id] = derive_requirement_status(tc_statuses_for_req)
@@ -567,8 +650,14 @@ def create_app(
                 "auth_label": "Active" if auth_enabled else "Local",
             }
 
+            permission = "run_tests" if page == "runs" else f"manage_{page}"
             return render_template(
                 "index.html",
+                editing_roles=[r for r in ("pm", "ba", "qa") if can_perform(r, permission)],
+                pages=pages,
+                text_limits=TEXT_LIMITS,
+                page=page,
+                workspace_url=workspace_url,
                 projects=projects,
                 all_epics=all_epics,
                 filtered_reqs=filtered_reqs,
@@ -578,7 +667,6 @@ def create_app(
                 workspace_stats=workspace_stats,
                 featured_sprint=featured_sprint,
                 runtime_info=runtime_info,
-                latest_runs=latest_runs,
                 test_statuses=test_statuses,
                 req_statuses=req_statuses,
                 show_archived=show_archived,
@@ -595,7 +683,7 @@ def create_app(
     # FR-01: Create Project
     @flask_app.post("/projects")
     def create_project():
-        denied = require_permission("manage_projects")
+        denied = validate_record("manage_projects")
         if denied:
             return denied
         name = (request.form.get("name") or "").strip()
@@ -613,7 +701,7 @@ def create_app(
     # FR-02: Edit Project
     @flask_app.post("/projects/<int:project_id>/edit")
     def edit_project(project_id: int):
-        denied = require_permission("manage_projects")
+        denied = validate_record("manage_projects")
         if denied:
             return denied
         name = (request.form.get("name") or "").strip()
@@ -626,7 +714,7 @@ def create_app(
                     project.description = description
                     db.commit()
                     flash("Project updated.")
-        return redirect(url_for("home", _anchor=f"project-{project_id}"))
+        return redirect(workspace_url("projects", f"project-{project_id}"))
 
     # FR-03: Archive / Restore Project
     @flask_app.post("/projects/<int:project_id>/archive")
@@ -660,7 +748,7 @@ def create_app(
     # FR-04: Prioritized Epics (Create / Edit / Delete)
     @flask_app.post("/projects/<int:project_id>/epics")
     def create_epic(project_id: int):
-        denied = require_permission("manage_epics")
+        denied = validate_record("manage_epics")
         if denied:
             return denied
         title = (request.form.get("title") or "").strip()
@@ -685,12 +773,12 @@ def create_app(
                     db.add(epic)
                     db.commit()
                     flash("Epic created.")
-                    return redirect(url_for("home", _anchor=f"epic-{epic.id}"))
-        return redirect(url_for("home"))
+                    return redirect(workspace_url("epics", f"epic-{epic.id}"))
+        return redirect(workspace_url("epics"))
 
     @flask_app.post("/epics/<int:epic_id>/edit")
     def edit_epic(epic_id: int):
-        denied = require_permission("manage_epics")
+        denied = validate_record("manage_epics")
         if denied:
             return denied
         title = (request.form.get("title") or "").strip()
@@ -706,7 +794,7 @@ def create_app(
                         epic.priority_rank = int(raw_rank)
                     db.commit()
                     flash("Epic updated.")
-        return redirect(url_for("home", _anchor=f"epic-{epic_id}"))
+        return record_redirect(workspace_url("epics", f"epic-{epic_id}"))
 
     @flask_app.post("/epics/<int:epic_id>/delete")
     def delete_epic(epic_id: int):
@@ -719,11 +807,11 @@ def create_app(
                 db.delete(epic)
                 db.commit()
                 flash("Epic deleted.")
-        return redirect(url_for("home"))
+        return record_redirect(workspace_url("epics"))
 
     @flask_app.post("/epics/<int:epic_id>/requirements")
     def create_requirement(epic_id: int):
-        denied = require_permission("manage_requirements")
+        denied = validate_record("manage_requirements")
         if denied:
             return denied
         title = (request.form.get("title") or "").strip()
@@ -754,12 +842,12 @@ def create_app(
                     db.add(req)
                     db.commit()
                     flash(f"Requirement {code} added.")
-                    return redirect(url_for("home", _anchor=f"req-{req.id}"))
-        return redirect(url_for("home"))
+                    return redirect(workspace_url("requirements", f"req-{req.id}"))
+        return redirect(workspace_url("requirements"))
 
     @flask_app.post("/requirements/<int:req_id>/edit")
     def edit_requirement(req_id: int):
-        denied = require_permission("manage_requirements")
+        denied = validate_record("manage_requirements")
         if denied:
             return denied
         title = (request.form.get("title") or "").strip()
@@ -783,7 +871,7 @@ def create_app(
                             req.epic_id = target_epic.id
                     db.commit()
                     flash("Requirement updated.")
-        return redirect(url_for("home", _anchor=f"req-{req_id}"))
+        return record_redirect(workspace_url("requirements", f"req-{req_id}"))
 
     @flask_app.post("/requirements/<int:req_id>/delete")
     def delete_requirement(req_id: int):
@@ -796,11 +884,11 @@ def create_app(
                 db.delete(req)
                 db.commit()
                 flash("Requirement deleted.")
-        return redirect(url_for("home"))
+        return record_redirect(workspace_url("requirements"))
 
     @flask_app.post("/requirements/<int:req_id>/tests")
     def create_test_case(req_id: int):
-        denied = require_permission("manage_tests")
+        denied = validate_record("manage_tests")
         if denied:
             return denied
         title = (request.form.get("title") or "").strip()
@@ -843,12 +931,12 @@ def create_app(
                         )
                     db.commit()
                     flash(f"Test case {code} added.")
-                    return redirect(url_for("home", _anchor=f"tc-{tc.id}"))
-        return redirect(url_for("home"))
+                    return redirect(workspace_url("tests", f"tc-{tc.id}"))
+        return redirect(workspace_url("tests"))
 
     @flask_app.post("/tests/<int:test_id>/edit")
     def edit_test_case(test_id: int):
-        denied = require_permission("manage_tests")
+        denied = validate_record("manage_tests")
         if denied:
             return denied
         title = (request.form.get("title") or "").strip()
@@ -864,7 +952,7 @@ def create_app(
                     tc.preconditions = (request.form.get("preconditions") or "").strip()
                     db.commit()
                     flash("Test case updated.")
-        return redirect(url_for("home", _anchor=f"tc-{test_id}"))
+        return record_redirect(workspace_url("tests", f"tc-{test_id}"))
 
     @flask_app.post("/tests/<int:test_id>/delete")
     def delete_test_case(test_id: int):
@@ -877,7 +965,7 @@ def create_app(
                 db.delete(tc)
                 db.commit()
                 flash("Test case deleted.")
-        return redirect(url_for("home"))
+        return record_redirect(workspace_url("tests"))
 
     @flask_app.post("/tests/<int:test_id>/copy")
     def copy_test_case(test_id: int):
@@ -897,10 +985,14 @@ def create_app(
                     ).all()
                 )
                 clone_code = next_code("TC", existing)
+                suffix = " (Copy)"
+                if len(source.description.replace("\r\n", "\n")) > TEXT_LIMITS["description"]:
+                    flash("Shorten the description before copying this test case.")
+                    return redirect(workspace_url("tests", f"tc-{test_id}"))
                 clone = TestCase(
                     requirement_id=source.requirement_id,
                     code=clone_code,
-                    title=f"{source.title} (Copy)",
+                    title=source.title[:TEXT_LIMITS["title"] - len(suffix)].rstrip() + suffix,
                     description=source.description,
                     preconditions=source.preconditions,
                 )
@@ -917,8 +1009,8 @@ def create_app(
                     )
                 db.commit()
                 flash(f"Copied test case as {clone_code}.")
-                return redirect(url_for("home", _anchor=f"tc-{clone.id}"))
-        return redirect(url_for("home"))
+                return redirect(workspace_url("tests", f"tc-{clone.id}"))
+        return redirect(workspace_url("tests"))
 
     @flask_app.post("/tests/<int:test_id>/steps")
     def add_test_step(test_id: int):
@@ -940,7 +1032,7 @@ def create_app(
                     )
                     db.commit()
                     flash("Test step added.")
-        return redirect(url_for("home", _anchor=f"tc-{test_id}"))
+        return redirect(workspace_url("tests", f"tc-{test_id}"))
 
     @flask_app.post("/steps/<int:step_id>/edit")
     def edit_test_step(step_id: int):
@@ -958,7 +1050,7 @@ def create_app(
                     step.expected_result = (request.form.get("expected_result") or "").strip()
                     db.commit()
                     flash("Test step updated.")
-        return redirect(url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None))
+        return redirect(workspace_url("tests", f"tc-{tc_id}" if tc_id else None))
 
     @flask_app.post("/steps/<int:step_id>/move")
     def move_test_step(step_id: int):
@@ -986,7 +1078,7 @@ def create_app(
                         s.step_order = order
                     db.commit()
                     flash("Step order updated.")
-        return redirect(url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None))
+        return redirect(workspace_url("tests", f"tc-{tc_id}" if tc_id else None))
 
     @flask_app.post("/steps/<int:step_id>/delete")
     def delete_test_step(step_id: int):
@@ -1009,7 +1101,7 @@ def create_app(
                     s.step_order = order
                 db.commit()
                 flash("Test step deleted.")
-        return redirect(url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None))
+        return redirect(workspace_url("tests", f"tc-{tc_id}" if tc_id else None))
 
     @flask_app.post("/projects/<int:project_id>/sprints")
     def create_sprint(project_id: int):
@@ -1032,8 +1124,8 @@ def create_app(
                     db.add(sprint)
                     db.commit()
                     flash("Sprint created.")
-                    return redirect(url_for("home", _anchor=f"sprint-{sprint.id}"))
-        return redirect(url_for("home", _anchor=f"project-{project_id}"))
+                    return redirect(workspace_url("sprints", f"sprint-{sprint.id}"))
+        return redirect(workspace_url("sprints", f"project-{project_id}"))
 
     @flask_app.post("/sprints/<int:sprint_id>/edit")
     def edit_sprint(sprint_id: int):
@@ -1051,7 +1143,7 @@ def create_app(
                     sprint.end_date = (request.form.get("end_date") or "").strip()[:20]
                     db.commit()
                     flash("Sprint updated.")
-        return redirect(url_for("home", _anchor=f"sprint-{sprint_id}"))
+        return redirect(workspace_url("sprints", f"sprint-{sprint_id}"))
 
     @flask_app.post("/sprints/<int:sprint_id>/delete")
     def delete_sprint(sprint_id: int):
@@ -1066,7 +1158,7 @@ def create_app(
                 db.delete(sprint)
                 db.commit()
                 flash("Sprint deleted.")
-        return redirect(url_for("home", _anchor=f"project-{project_id}" if project_id else None))
+        return redirect(workspace_url("sprints", f"project-{project_id}" if project_id else None))
 
     @flask_app.post("/sprints/<int:sprint_id>/requirements")
     def add_requirement_to_sprint(sprint_id: int):
@@ -1094,7 +1186,7 @@ def create_app(
                         db.add(SprintRequirement(sprint_id=sprint.id, requirement_id=req.id))
                         db.commit()
                         flash(f"{req.code} added to {sprint.name}.")
-        return redirect(url_for("home", _anchor=f"sprint-{sprint_id}"))
+        return redirect(workspace_url("sprints", f"sprint-{sprint_id}"))
 
     @flask_app.post("/sprints/<int:sprint_id>/requirements/<int:req_id>/remove")
     def remove_requirement_from_sprint(sprint_id: int, req_id: int):
@@ -1114,7 +1206,7 @@ def create_app(
                 db.delete(link)
                 db.commit()
                 flash(f"{req_code} removed from {sprint_name}.")
-        return redirect(url_for("home", _anchor=f"sprint-{sprint_id}"))
+        return redirect(workspace_url("sprints", f"sprint-{sprint_id}"))
 
     @flask_app.post("/sprints/<int:sprint_id>/state")
     def transition_sprint_state(sprint_id: int):
@@ -1125,7 +1217,7 @@ def create_app(
         with Session(engine) as db:
             sprint = db.get(Sprint, sprint_id)
             if sprint is None:
-                return redirect(url_for("home"))
+                return redirect(workspace_url("sprints"))
             if not can_transition_sprint(sprint.state, target):
                 return (
                     f"Invalid sprint state transition: {sprint.state} -> {target}",
@@ -1134,7 +1226,7 @@ def create_app(
             sprint.state = target
             db.commit()
             flash(f"{sprint.name} moved to {target.upper()}.")
-        return redirect(url_for("home", _anchor=f"sprint-{sprint_id}"))
+        return redirect(workspace_url("sprints", f"sprint-{sprint_id}"))
 
     @flask_app.get("/sprints/<int:sprint_id>/board")
     def sprint_board(sprint_id: int):
@@ -1218,10 +1310,39 @@ def create_app(
                             status="not_run",
                         )
                     )
+                fill_demo_notes(run)
                 db.commit()
                 flash(f"Started run #{run.id} for {tc.code}.")
-        fallback = url_for("home", _anchor=f"tc-{test_id}")
+        fallback = workspace_url("runs", f"tc-{test_id}")
         return redirect(safe_redirect_target(request.form.get("next"), fallback))
+
+    @flask_app.post("/runs/<int:run_id>/edit")
+    def edit_run(run_id: int):
+        denied = require_permission("run_tests")
+        if denied:
+            return denied
+        with Session(engine) as db:
+            run = db.get(TestRun, run_id)
+            if run is not None:
+                run.notes = request.form.get("notes", "").strip()
+                db.commit()
+                flash("Run notes saved.")
+        return redirect(workspace_url("runs", f"run-{run_id}"))
+
+    @flask_app.post("/runs/<int:run_id>/delete")
+    def delete_run(run_id: int):
+        denied = require_permission("run_tests")
+        if denied:
+            return denied
+        anchor = None
+        with Session(engine) as db:
+            run = db.get(TestRun, run_id)
+            if run is not None:
+                anchor = f"tc-{run.test_case_id}"
+                db.delete(run)
+                db.commit()
+                flash("Test run deleted.")
+        return redirect(workspace_url("runs", anchor))
 
     @flask_app.post("/step-results/<int:result_id>")
     def update_step_result(result_id: int):
@@ -1230,20 +1351,35 @@ def create_app(
             return denied
         new_status = normalize_step_status(request.form.get("status"))
         actual_result = (request.form.get("actual_result") or "").strip()
-        tc_id = None
+        anchor = None
         with Session(engine) as db:
             sr = db.get(StepResult, result_id)
             if sr is not None:
-                sr.status = new_status
-                sr.actual_result = actual_result
                 run = sr.test_run
-                tc_id = run.test_case_id
-                run.status = derive_test_status([item.status for item in run.step_results])
-                db.commit()
-                flash(
-                    f"Step {sr.step_order} marked {new_status.upper()} — test is {run.status.upper()}."
-                )
-        fallback = url_for("home", _anchor=f"tc-{tc_id}" if tc_id else None)
+                anchor = f"run-{run.id}"
+                if request.form.get("note_only") == "1":
+                    sr.actual_result = actual_result
+                    db.commit()
+                    flash("Step note saved.")
+                else:
+                    if "actual_result" not in request.form:
+                        actual_result = sr.actual_result
+                    samples = DEMO_NOTES.get(sr.action)
+                    if (samples and run.test_case.code in DEMO_RUN_NOTES
+                            and run.test_case.requirement.epic.project.name == DEMO_NAME
+                            and actual_result == samples[sr.status]):
+                        actual_result = samples[new_status]
+                    sr.status = new_status
+                    sr.actual_result = actual_result
+                    run.status = derive_test_status([item.status for item in run.step_results])
+                    db.commit()
+                    if new_status == "not_run":
+                        flash("Step reset. Choose Pass or Fail again.")
+                    else:
+                        flash(
+                            f"Step {sr.step_order} marked {new_status.upper()} — test is {run.status.upper()}."
+                        )
+        fallback = workspace_url("runs", anchor)
         return redirect(safe_redirect_target(request.form.get("next"), fallback))
 
     @flask_app.post("/demo/seed")
@@ -1251,22 +1387,25 @@ def create_app(
         denied = require_permission("manage_demo")
         if denied:
             return denied
-        demo_name = "Campus Portal (Demo)"
         with Session(engine) as db:
-            existing = db.scalar(select(Project).where(Project.name == demo_name))
+            existing = db.scalar(select(Project).where(Project.name == DEMO_NAME))
             if existing is not None:
                 # Loading child collections can otherwise flush earlier title edits.
                 with db.no_autoflush:
-                    refresh_demo_titles(existing)
-                if any(db.is_modified(item) for item in db.dirty):
+                    refresh_demo_data(existing)
+                changed = [item for item in db.dirty if db.is_modified(item)]
+                if changed:
                     db.commit()
-                    flash("Demo titles updated. Test history preserved.")
+                    if any(isinstance(item, (Epic, Requirement, TestCase)) for item in changed):
+                        flash("Demo titles updated. Test history preserved.")
+                    else:
+                        flash("Demo notes updated. Test history preserved.")
                 else:
                     flash("Demo project is already loaded.")
                 return redirect(url_for("home", _anchor=f"project-{existing.id}"))
 
             project = Project(
-                name=demo_name,
+                name=DEMO_NAME,
                 description="Student portal demo project for managing login and courses.",
             )
             db.add(project)
@@ -1406,7 +1545,6 @@ def create_app(
                         action=s1a.action,
                         expected_result=s1a.expected_result,
                         status="passed",
-                        actual_result="Page opened quickly",
                     ),
                     StepResult(
                         test_run_id=run_pass.id,
@@ -1415,7 +1553,6 @@ def create_app(
                         action=s1b.action,
                         expected_result=s1b.expected_result,
                         status="passed",
-                        actual_result="Logged in without error",
                     ),
                     StepResult(
                         test_run_id=run_fail.id,
@@ -1424,7 +1561,6 @@ def create_app(
                         action=s2a.action,
                         expected_result=s2a.expected_result,
                         status="passed",
-                        actual_result="Reset page opened",
                     ),
                     StepResult(
                         test_run_id=run_fail.id,
@@ -1433,11 +1569,12 @@ def create_app(
                         action=s2b.action,
                         expected_result=s2b.expected_result,
                         status="failed",
-                        actual_result="Old link still changed the password",
                     ),
                 ]
             )
 
+            fill_demo_notes(run_pass)
+            fill_demo_notes(run_fail)
             sprint = Sprint(
                 project_id=project.id,
                 name="Sprint 1 - Core MVP",

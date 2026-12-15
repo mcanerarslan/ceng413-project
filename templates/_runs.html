@@ -1,0 +1,63 @@
+{% from "_step.html" import step %}
+{% set state = namespace(has_tests=false) %}
+{% for req in project_reqs[project.id] %}
+  {% for tc in req.tests %}
+    {% set state.has_tests = true %}
+    <section class="group" id="tc-{{ tc.id }}">
+      <div class="row-between">
+        <div>
+          <div class="muted">{{ req.code }} · {{ req.title }}
+            <span class="badge {{ req_statuses[req.id] }}">{{ req_statuses[req.id].replace('_', ' ')|upper }}</span>
+          </div>
+          <a class="jump" href="{{ workspace_url('tests', 'tc-' ~ tc.id) }}">{{ tc.code }} · {{ tc.title }}</a>
+          <span class="badge {{ test_statuses[tc.id] }}">{{ test_statuses[tc.id].replace('_', ' ')|upper }}</span>
+        </div>
+        {% if perms.run_tests %}
+          <form method="post" action="/tests/{{ tc.id }}/runs{{ archive_query }}">
+            <button class="primary" type="submit">{{ icon('play') }}Run Test</button>
+          </form>
+        {% endif %}
+      </div>
+      {% if req.sprint_links %}
+        <div class="context-links">
+          {% for link in req.sprint_links %}
+            <a href="/sprints/{{ link.sprint_id }}/board#board-req-{{ req.id }}"><span>Live Board</span> · {{ link.sprint.name }} →</a>
+          {% endfor %}
+        </div>
+      {% endif %}
+      {% if tc.runs %}
+        <div class="hint">Execution History ({{ tc.runs|length }} run{{ '' if tc.runs|length == 1 else 's' }})</div>
+      {% endif %}
+      {% for run in tc.runs %}
+        <details class="run-box" data-result="{{ run.status }}" id="run-{{ run.id }}" {% if loop.first %}open{% endif %}>
+          <summary>
+            <strong>Run #{{ run.id }}</strong>
+            <span class="badge {{ run.status }}">{{ run.status.replace('_', ' ')|upper }}</span>
+            <span class="muted">· {{ run.executed_by }} · {{ run.started_at }}</span>
+          </summary>
+          <div class="row-between">
+            <p translate="no">{{ run.notes }}</p>
+            {% if perms.run_tests %}
+              <div class="actions">
+                {% call editor("runs", run.id, "Run notes") %}
+                  <textarea rows="3" id="notes-{{ run.id }}" name="notes">{{ run.notes }}</textarea>
+                {% endcall %}
+                <form method="post" action="/runs/{{ run.id }}/delete{{ archive_query }}" data-confirm="Delete run #{{ run.id }} and its step results?" data-confirm-tr="{{ run.id }} numaralı koşum ve adım sonuçları silinsin mi?" data-confirm-tone="danger">
+                  <button class="danger" type="submit">{{ icon('trash') }}Delete</button>
+                </form>
+              </div>
+            {% endif %}
+          </div>
+          {% for sr in run.step_results %}
+            {{ step(sr, perms.run_tests, query=archive_query) }}
+          {% else %}
+            <p class="muted" style="margin:6px 0 0;">Add steps to this test case and start a new run to record results.</p>
+          {% endfor %}
+        </details>
+      {% endfor %}
+    </section>
+  {% endfor %}
+{% endfor %}
+{% if not state.has_tests %}
+  <a class="jump" href="{{ workspace_url('tests', 'project-' ~ project.id) }}">Test Cases</a>
+{% endif %}

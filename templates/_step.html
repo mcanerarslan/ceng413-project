@@ -1,0 +1,42 @@
+{% from "_icons.html" import icon %}
+{% macro step(sr, editable, board_url='', query='') %}
+  {% set pending = sr.status == 'not_run' %}
+  {% set endpoint = '/step-results/' ~ sr.id ~ query %}
+  <div class="{{ 'step-mini' if board_url else 'run-step' }} result-step" id="result-{{ sr.id }}">
+    <div class="result-body">
+      <span class="badge {{ sr.status }}">{{ sr.status.replace('_', ' ')|upper }}</span>
+      <strong>Step {{ sr.step_order }}:</strong> {{ sr.action }}
+      {% if sr.expected_result and not board_url %}
+        <div class="muted"><span>Expected</span> · {{ sr.expected_result }}</div>
+      {% endif %}
+      {% if editable and not pending %}
+        <details class="result-note">
+          <summary>{{ icon('edit') }} <span>Note</span>{% if sr.actual_result %} · <span translate="no">{{ sr.actual_result }}</span>{% endif %}</summary>
+          <form class="actions" method="post" action="{{ endpoint }}">
+            {% if board_url %}<input type="hidden" name="next" value="{{ board_url }}" />{% endif %}
+            <input type="hidden" name="note_only" value="1" />
+            <input name="actual_result" value="{{ sr.actual_result }}" placeholder="Actual result / note" aria-label="Note" />
+            <button class="primary" type="submit">{{ icon('check') }}Save</button>
+          </form>
+        </details>
+      {% elif not editable and sr.actual_result %}
+        <div class="muted"><span>Note</span> · <span translate="no">{{ sr.actual_result }}</span></div>
+      {% endif %}
+    </div>
+    {% if editable %}
+      <form class="actions result-actions" method="post" action="{{ endpoint }}">
+        {% if board_url %}<input type="hidden" name="next" value="{{ board_url }}" />{% endif %}
+        {% if pending %}
+          <input name="actual_result" value="{{ sr.actual_result }}" placeholder="Actual result / note" aria-label="Note" />
+        {% endif %}
+        {% if pending or sr.status == 'failed' %}
+          <button class="pass-btn" type="submit" name="status" value="passed">{{ icon('check') }}Pass</button>
+          <button class="fail-btn" type="submit" name="status" value="failed">{{ icon('x') }}Fail</button>
+        {% endif %}
+        {% if not pending %}
+          <button class="undo-step" type="submit" name="status" value="not_run">{{ icon('reset') }}Undo</button>
+        {% endif %}
+      </form>
+    {% endif %}
+  </div>
+{% endmacro %}

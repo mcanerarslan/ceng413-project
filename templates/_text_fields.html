@@ -1,0 +1,23 @@
+{% macro counted_field(name, value='', hint='', disabled=false) -%}
+  {% set limit = text_limits[name] %}
+  <span class="counted-field counted-{{ name }}">
+    {% if name == 'description' %}
+      <textarea name="description" rows="4" maxlength="{{ limit }}" placeholder="{{ hint }}" {% if disabled %}disabled{% endif %}>{{ value }}</textarea>
+    {% else %}
+      <input name="title" value="{{ value }}" maxlength="{{ limit }}" placeholder="{{ hint }}" required />
+    {% endif %}
+    <span class="field-count" translate="no">
+      <span class="count-value">{{ value|length }}</span> / {{ limit }}
+      <span class="count-ring" aria-hidden="true"></span>
+    </span>
+  </span>
+{%- endmacro %}
+
+{% macro description_preview(value) -%}
+  <div class="description-preview">
+    <div class="muted description-text" translate="no">{{ value }}</div>
+    <button type="button" class="description-toggle" aria-expanded="false" hidden>
+      <span>Show more</span><span>Show less</span>
+    </button>
+  </div>
+{%- endmacro %}

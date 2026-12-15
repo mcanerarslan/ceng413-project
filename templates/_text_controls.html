@@ -1,0 +1,43 @@
+<script>
+  document.querySelectorAll(".counted-field").forEach(wrapper => {
+    const field = wrapper.querySelector("input,textarea");
+    const counter = wrapper.querySelector(".field-count");
+    const count = counter.querySelector(".count-value");
+    const limit = field.maxLength;
+    function refresh() {
+      const used = field.value.length;
+      count.textContent = used;
+      counter.style.setProperty("--used", Math.min(100, used / limit * 100) + "%");
+      counter.classList.toggle("near-limit", used >= limit * .9);
+      counter.classList.toggle("at-limit", used >= limit);
+      counter.classList.toggle("over-limit", used > limit);
+      const tr = localStorage.getItem("ceng413_lang") === "tr";
+      field.setCustomValidity(used <= limit ? "" : tr
+        ? "Lütfen metni " + limit + " karaktere kısaltın."
+        : "Please shorten this text to " + limit + " characters.");
+    }
+    field.addEventListener("input", refresh);
+    field.form.addEventListener("reset", () => requestAnimationFrame(refresh));
+    refresh();
+  });
+
+  const previewObserver = new ResizeObserver(entries => {
+    for (const {target} of entries) {
+      const toggle = target.nextElementSibling;
+      if (toggle.getAttribute("aria-expanded") === "false") {
+        toggle.hidden = target.scrollHeight <= target.clientHeight + 1;
+      }
+    }
+  });
+  document.querySelectorAll(".description-text").forEach(text => {
+    const toggle = text.nextElementSibling;
+    previewObserver.observe(text);
+    toggle.addEventListener("click", () => {
+      const expanded = text.parentElement.classList.toggle("expanded");
+      toggle.setAttribute("aria-expanded", String(expanded));
+      if (!expanded && text.getBoundingClientRect().top < 100) {
+        text.scrollIntoView({block:"center"});
+      }
+    });
+  });
+</script>

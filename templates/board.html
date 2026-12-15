@@ -1,3 +1,4 @@
+{% from "_step.html" import step %}
 {% from "_icons.html" import icon -%}
 <!DOCTYPE html>
 <html lang="en">
@@ -20,31 +21,13 @@
     .kpi { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px 14px; }
     .kpi-label { font-size: 0.78rem; color: #64748b; font-weight: 700; text-transform: uppercase; }
     .kpi-value { font-size: 1.45rem; font-weight: 800; margin-top: 2px; }
-    .kpi-green { color: #166534; }
-    .kpi-red { color: #991b1b; }
-    .kpi-amber { color: #92400e; }
-    .kpi-blue { color: #1e40af; }
     .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
     @media (max-width: 900px) { .board { grid-template-columns: 1fr; } }
     .col { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; min-height: 220px; }
     .col-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 3px solid #cbd5e1; font-weight: 800; }
-    .col.waiting .col-head { border-bottom-color: #f59e0b; color: #92400e; }
-    .col.failed .col-head { border-bottom-color: #ef4444; color: #991b1b; }
-    .col.verified .col-head { border-bottom-color: #22c55e; color: #166534; }
-    .req-card { background: #f0fdfa; border: 1px solid #99f6e4; border-left: 4px solid #0d9488; border-radius: 8px; padding: 11px 12px; margin-bottom: 10px; }
-    .tc-mini { background: #eef2ff; border: 1px solid #c7d2fe; border-left: 3px solid #6366f1; border-radius: 6px; padding: 8px 10px; margin-top: 8px; font-size: 0.85rem; }
+    .req-card { border-radius: 8px; padding: 11px 12px; margin-bottom: 10px; }
+    .tc-mini { border-radius: 6px; padding: 8px 10px; margin-top: 8px; font-size: 0.85rem; }
     .step-mini { border-top: 1px solid #e2e8f0; padding-top: 6px; margin-top: 6px; }
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; }
-    .badge.critical { background: #fee2e2; color: #991b1b; }
-    .badge.high { background: #ffedd5; color: #9a3412; }
-    .badge.medium { background: #dbeafe; color: #1e40af; }
-    .badge.low, .badge.not_run { background: #f1f5f9; color: #475569; }
-    .badge.planned { background: #e0f2fe; color: #075985; }
-    .badge.active, .badge.verified, .badge.passed { background: #dcfce7; color: #166534; }
-    .badge.completed { background: #ede9fe; color: #5b21b6; }
-    .badge.archived { background: #e2e8f0; color: #475569; }
-    .badge.failed { background: #fee2e2; color: #991b1b; }
-    .badge.waiting_for_tests { background: #fef3c7; color: #92400e; }
     .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; font-weight: 700; background: #f1f5f9; color: #334155; padding: 2px 6px; border-radius: 5px; }
     button, .btn-link { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 6px; padding: 5px 10px; cursor: pointer; font-weight: 600; font-size: 0.82rem; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
     .ico { width: 14px; height: 14px; flex-shrink: 0; }
@@ -61,14 +44,17 @@
     .team-footer strong { color: #334155; }
     .team-footer a { color: #2563eb; text-decoration: none; }
     .team-footer a:hover { text-decoration: underline; }
+    .req-card:target { outline: 3px solid #60a5fa; outline-offset: 2px; scroll-margin-top: 120px; }
+    .req-card a.requirement-link { color: inherit; text-decoration: underline; text-decoration-color: #94a3b8; text-underline-offset: 3px; }
   </style>
+  {% include "_colors.html" %}
 </head>
 <body>
   <div class="wrap">
     <div class="board-header row-between">
       <div>
         <div style="margin-bottom:6px;">
-          <a class="btn-link" href="/#sprint-{{ sprint.id }}">{{ icon('back') }}Back to Projects</a>
+          <a class="btn-link" href="/?page=sprints{% if project.archived %}&amp;show_archived=1{% endif %}#sprint-{{ sprint.id }}">{{ icon('back') }}Back to Sprints</a>
         </div>
         <h1>
           {{ sprint.name }}
@@ -144,10 +130,10 @@
           <div class="col-desc">{{ col_desc }}</div>
 
           {% for req in columns[col_key] %}
-            <div class="req-card" id="board-req-{{ req.id }}">
+            <div class="req-card" data-result="{{ col_key }}" id="board-req-{{ req.id }}">
               <div>
                 <span class="code-chip"><span>Requirement</span> · {{ req.code }}</span>
-                <strong>{{ req.title }}</strong>
+                <a class="requirement-link" href="/?page=requirements{% if project.archived %}&amp;show_archived=1{% endif %}#req-{{ req.id }}"><strong>{{ req.title }}</strong></a>
               </div>
               <div class="actions" style="margin-top:4px;">
                 <span class="badge {{ req.priority }}">{{ req.priority|upper }}</span>
@@ -156,11 +142,12 @@
 
               {% for tc in req.tests %}
                 {% set latest_run = latest_runs[tc.id] %}
-                <div class="tc-mini">
+                <div class="tc-mini" data-result="{{ test_statuses[tc.id] }}">
                   <div class="row-between">
                     <div>
                       <span class="code-chip"><span>Test Case</span> · {{ tc.code }}</span>
                       <strong>{{ tc.title }}</strong>
+                      <a class="btn-link" href="/?page=runs{% if project.archived %}&amp;show_archived=1{% endif %}#tc-{{ tc.id }}">Test Runs</a>
                       <span class="badge {{ test_statuses[tc.id] }}">{{ test_statuses[tc.id].replace('_', ' ')|upper }}</span>
                     </div>
                     <form method="post" action="/tests/{{ tc.id }}/runs">
@@ -171,22 +158,7 @@
 
                   {% if latest_run %}
                     {% for sr in latest_run.step_results %}
-                      <div class="step-mini">
-                        <div>
-                          <span class="badge {{ sr.status }}">{{ sr.status.replace('_', ' ')|upper }}</span>
-                          <strong>Step {{ sr.step_order }}:</strong> {{ sr.action }}
-                          {% if sr.actual_result %}
-                            <span class="muted">({{ sr.actual_result }})</span>
-                          {% endif %}
-                        </div>
-                        <form class="actions" method="post" action="/step-results/{{ sr.id }}" style="margin-top:4px;">
-                          <input type="hidden" name="next" value="/sprints/{{ sprint.id }}/board" />
-                          <input name="actual_result" value="{{ sr.actual_result }}" placeholder="Note" style="width:120px;" />
-                          <button class="pass-btn" type="submit" name="status" value="passed" {% if not perms.run_tests %}disabled{% endif %}>{{ icon('check') }}Pass</button>
-                          <button class="fail-btn" type="submit" name="status" value="failed" {% if not perms.run_tests %}disabled{% endif %}>{{ icon('x') }}Fail</button>
-                          <button type="submit" name="status" value="not_run" title="Reset" {% if not perms.run_tests %}disabled{% endif %}>{{ icon('reset') }}</button>
-                        </form>
-                      </div>
+                      {{ step(sr, perms.run_tests, board_url=request.path ~ '#board-req-' ~ req.id) }}
                     {% endfor %}
                   {% endif %}
 

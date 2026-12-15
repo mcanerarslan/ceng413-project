@@ -1,0 +1,48 @@
+<style>
+  .counted-field { display:block; position:relative; min-width:0; }
+  .counted-title { flex:1 1 220px; }
+  .counted-description {
+    flex-basis:100%; width:100%; box-sizing:border-box; background:white;
+    border:1px solid #cbd5e1; border-radius:8px; overflow:hidden;
+  }
+  html.dark .counted-description { background:#0b1220; border-color:var(--edge); }
+  .counted-description:focus-within { outline:3px solid #60a5fa55; border-color:#2563eb; }
+  .counted-description textarea[name=description]:focus { outline:none; }
+  .counted-field input[name=title] { width:100%; padding-right:94px; min-height:36px; }
+  .counted-field textarea[name=description] {
+    display:block; width:100%; padding:10px 12px; border:0; font-size:.93rem;
+    line-height:1.45; min-height:106px; max-height:clamp(160px,32vh,340px);
+    field-sizing:content; resize:vertical; overflow-y:auto;
+  }
+  .field-count {
+    position:absolute; right:10px; top:50%; transform:translateY(-50%);
+    display:flex; gap:4px; align-items:center; pointer-events:none;
+    font:600 .72rem/1.2 -apple-system,sans-serif; font-variant-numeric:tabular-nums;
+    color:var(--neutral); --ink:#2563eb;
+  }
+  .counted-description .field-count {
+    position:static; transform:none; justify-content:flex-end;
+    padding:4px 10px 8px;
+  }
+  .count-ring {
+    width:16px; height:16px; margin-left:2px; border-radius:50%;
+    background:conic-gradient(var(--ink) var(--used,0%),var(--edge) 0);
+    mask:radial-gradient(transparent 52%,black 56%);
+  }
+  .counted-field .field-count.near-limit { color:var(--waiting); --ink:var(--waiting-line); }
+  .counted-field .field-count.at-limit { color:var(--failure); --ink:var(--failure-line); }
+  .counted-field .field-count.over-limit { position:static; transform:none; margin-top:4px; }
+  .description-preview { margin-top:5px; }
+  .description-text { white-space:pre-wrap; line-height:1.45; overflow-wrap:anywhere; }
+  .description-preview:not(.expanded) .description-text {
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden;
+  }
+  .description-toggle[hidden], .description-toggle[aria-expanded=false] span:last-child,
+  .description-toggle[aria-expanded=true] span:first-child { display:none; }
+  button.description-toggle, html.dark button.description-toggle {
+    background:transparent; border:0; color:var(--info); padding:5px 0; font-size:.83rem;
+  }
+  .description-toggle:hover { text-decoration:underline; }
+  :is(.epic,.project-card) > .row-between > :first-child:has(.description-preview) { flex:1 1 320px; }
+  .editor form { grid-template-columns:minmax(0,1fr); }
+</style>

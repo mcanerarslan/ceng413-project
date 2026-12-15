@@ -1,63 +1,42 @@
 {% from "_icons.html" import icon -%}
 <style>
+  .result-step { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  .result-body { flex:1 1 200px; min-width:0; overflow-wrap:anywhere; }
+  .result-step .result-actions { max-width:100%; margin-left:auto; justify-content:flex-end; }
+  .result-step input { width:180px; min-width:0; max-width:100%; padding:5px 8px; box-sizing:border-box; font-size:.83rem; }
+  .result-note summary { list-style:none; color:var(--neutral); font-size:.83rem; font-weight:500; margin-top:4px; }
+  .result-note summary .ico { vertical-align:middle; color:var(--info); }
+  .result-note summary:hover { text-decoration:underline; }
+  .result-note form { margin-top:6px; max-width:100%; }
+  .result-step .undo-step { color:var(--neutral); min-height:32px; }
+  .result-step .undo-step:hover { background:var(--info-bg); color:var(--info); }
   /* Dark theme palette */
   html.dark { color-scheme: dark; }
   html.dark body { background: #0b1220; color: #e2e8f0; }
   html.dark .card, html.dark .login-card, html.dark .board-header, html.dark .kpi, html.dark .mini-kpi { background: #111c30; border-color: #26354d; color: #e2e8f0; }
   html.dark .card.project-card, html.dark .board-header { border-top-color: #60a5fa; }
-  html.dark .kpi-navy { color: #93c5fd; }
-  html.dark .kpi-teal { color: #5eead4; }
-  html.dark .kpi-green { color: #4ade80; }
-  html.dark .kpi-red { color: #f87171; }
-  html.dark .kpi-amber { color: #fbbf24; }
-  html.dark .kpi-blue { color: #60a5fa; }
-  html.dark .sub, html.dark .muted, html.dark .hint, html.dark .col-desc, html.dark .team-footer, html.dark .team-note, html.dark .edit-lbl, html.dark .kpi-label, html.dark .mini-kpi-lbl { color: #94a3b8; }
+  html.dark .sub, html.dark .muted, html.dark .hint, html.dark .col-desc, html.dark .team-footer, html.dark .team-note, html.dark .kpi-label, html.dark .mini-kpi-lbl { color: #94a3b8; }
   html.dark .team-footer strong, html.dark .team-note strong { color: #e2e8f0; }
   html.dark .team-footer, html.dark .team-note { border-top-color: #26354d; }
   html.dark .guide-bar { background: #132340; border-color: #1e3a8a; color: #bfdbfe; }
   html.dark .flash { background: #064e3b; border-color: #059669; color: #d1fae5; }
   html.dark .section-eyebrow { color: #94a3b8; border-top-color: #26354d; }
   html.dark .section-count { background: #1e293b; color: #cbd5e1; }
-  html.dark .layer-tag.project { background: #1e3a8a; color: #bfdbfe; }
-  html.dark .layer-tag.epic { background: #312e81; color: #c7d2fe; }
-  html.dark .layer-tag.sprint { background: #0c4a6e; color: #bae6fd; }
-  html.dark .badge.critical, html.dark .badge.failed { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
-  html.dark .badge.high { background: rgba(249, 115, 22, 0.22); color: #fdba74; }
-  html.dark .badge.medium, html.dark .badge.planned { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
-  html.dark .badge.low, html.dark .badge.archived, html.dark .badge.not_run { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
-  html.dark .badge.active, html.dark .badge.verified, html.dark .badge.passed { background: rgba(34, 197, 94, 0.22); color: #86efac; }
-  html.dark .badge.completed { background: rgba(139, 92, 246, 0.24); color: #ddd6fe; }
-  html.dark .badge.waiting_for_tests { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
-  html.dark .epic { background: #13223b; border-color: #1e3a8a; }
-  html.dark .epic.critical { background: #2c151c; border-color: #7f1d1d; border-left-color: #ef4444; }
-  html.dark .epic.high { background: #2b1d12; border-color: #7c2d12; border-left-color: #f97316; }
-  html.dark .epic.medium { background: #13223b; border-color: #1e3a8a; border-left-color: #3b82f6; }
-  html.dark .epic.low { background: #172033; border-color: #334155; border-left-color: #64748b; }
-  html.dark .req, html.dark .sprint-req-row, html.dark .req-card { background: #0f2928; border-color: #115e59; border-left-color: #14b8a6; }
-  html.dark .criteria { background: #0c1f1f; border-color: #134e4a; color: #cbd5e1; }
-  html.dark .tc-box, html.dark .tc-mini { background: #1a1e3d; border-color: #3730a3; border-left-color: #818cf8; }
-  html.dark .run-box { background: #0f172a; border-color: #334155; }
   html.dark .run-step, html.dark .step-row, html.dark .step-mini { border-top-color: #26354d; }
   html.dark .sprint-section { border-top-color: #334155; }
-  html.dark .sprint-box { background: #0e2438; border-color: #075985; border-left-color: #38bdf8; }
   html.dark .col { background: #0f172a; border-color: #26354d; }
-  html.dark .col.waiting .col-head { color: #fbbf24; border-bottom-color: #f59e0b; }
-  html.dark .col.failed .col-head { color: #f87171; border-bottom-color: #ef4444; }
-  html.dark .col.verified .col-head { color: #4ade80; border-bottom-color: #22c55e; }
   html.dark .code-chip { background: #1e293b; border-color: #334155; color: #e2e8f0; }
   html.dark input, html.dark select, html.dark textarea { background: #0b1220; border-color: #334155; color: #e2e8f0; }
   html.dark input::placeholder, html.dark textarea::placeholder { color: #64748b; }
-  html.dark button, html.dark .btn-link, html.dark details.inline-edit summary { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+  html.dark button, html.dark .btn-link { background: #1e293b; border-color: #334155; color: #e2e8f0; }
   html.dark button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
   html.dark button.danger { background: #2a1419; border-color: #7f1d1d; color: #fca5a5; }
   html.dark button.danger:hover { background: #3f1820; }
   html.dark button.pass-btn { background: #064e3b; border-color: #059669; color: #a7f3d0; }
   html.dark button.fail-btn { background: #450a0a; border-color: #991b1b; color: #fecaca; }
-  html.dark details.inline-edit[open] > form { background: #111c30; border-color: #334155; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55); }
-  html.dark .edit-title { color: #93c5fd; border-bottom-color: #26354d; }
   html.dark details summary { color: #60a5fa; }
   html.dark .btn-link { background: #172554; border-color: #1d4ed8; color: #93c5fd !important; }
-  html.dark a { color: #60a5fa !important; }
+  html.dark :where(a) { color: #93c5fd; }
   html.dark a.btn-board-top { color: #ffffff !important; background: #2563eb; border-color: #3b82f6; }
   html.dark .rail-card { background: #111c30; border-color: #26354d; }
   html.dark .rail-eyebrow { color: #94a3b8; }
@@ -68,9 +47,6 @@
   html.dark .rail-pill.blue { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
   html.dark .rail-pill.slate { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
   html.dark .session-email { background: #0f172a; border-color: #26354d; color: #e2e8f0; }
-  html.dark .role-pill.role-pm { background: rgba(59, 130, 246, 0.24); color: #93c5fd; }
-  html.dark .role-pill.role-ba { background: rgba(20, 184, 166, 0.24); color: #5eead4; }
-  html.dark .role-pill.role-qa { background: rgba(245, 158, 11, 0.24); color: #fde68a; }
   html.dark .help-circle { background: #1e293b; border-color: #334155; color: #cbd5e1; }
   html.dark .help-circle:hover { background: #172554; border-color: #60a5fa; color: #93c5fd; }
   html.dark .role-switch-label { color: #94a3b8; }
@@ -83,8 +59,8 @@
   html.dark .perm-list li.deny { background: rgba(239, 68, 68, 0.16); color: #fecaca; border-color: rgba(239, 68, 68, 0.35); }
 
   /* Floating Bottom-Left Utility Widget */
-  .fab-wrap { position: fixed; left: 20px; bottom: 20px; z-index: 60; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 10px; }
-  .fab-main { width: 48px; height: 48px; border-radius: 50%; border: 2px solid #1e3a8a; background: #1e3a8a; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.25); padding: 0; transition: transform 0.2s ease, background 0.2s ease; }
+  .fab-wrap { pointer-events:none; position: fixed; left: 20px; bottom: 20px; z-index: 60; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 10px; }
+  .fab-main { pointer-events:auto; width: 48px; height: 48px; border-radius: 50%; border: 2px solid #1e3a8a; background: #1e3a8a; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.25); padding: 0; transition: transform 0.2s ease, background 0.2s ease; }
   .fab-main:hover { background: #2563eb; border-color: #2563eb; }
   .fab-wrap.open .fab-main { transform: rotate(90deg); background: #2563eb; border-color: #2563eb; }
   .fab-main .ico { width: 20px; height: 20px; }
@@ -277,7 +253,33 @@
       "NOT RUN": "ÇALIŞTIRILMADI",
       "Filter": "Filtrele",
       "Reset": "Sıfırla",
+      "Undo": "Geri Al",
+      "Note": "Not",
+      "Step note saved.": "Adım notu kaydedildi.",
+      "Step reset. Choose Pass or Fail again.": "Adım sıfırlandı. Tekrar Geçti veya Kaldı seçebilirsin.",
       "Projects": "Projeler",
+      "Open an epic to see which requirements it covers.": "Bir epic seçerek kapsadığı gereksinimleri görebilirsin.",
+      "The rank sets the order of work. Each requirement shows its latest test status.": "Sıra numarası iş sırasını gösterir. Her gereksinimin yanında güncel test durumu yer alır.",
+      "Acceptance criteria define what each test needs to check.": "Kabul kriterleri, testlerde neyin kontrol edileceğini belirler.",
+      "Each step pairs an action with its expected result. Open Test Runs to compare actual results.": "Her adımda yapılacak işlem ve beklenen sonuç yer alır. Gerçek sonuçları Test Koşumları bölümünde karşılaştırabilirsin.",
+      "Open the live board to see which requirements passed, failed or still need testing.": "Doğrulanan, başarısız olan veya test bekleyen gereksinimleri canlı panoda görebilirsin.",
+      "Only the latest run of each test counts. One failed step makes the requirement fail.": "Her testin son koşumu dikkate alınır. Tek bir başarısız adım, gereksinimi başarısız yapar.",
+      "View requirements →": "Gereksinimleri aç →",
+      "View test cases →": "Testleri aç →",
+      "No requirements linked yet.": "Henüz bağlı gereksinim yok.",
+      "Latest run": "Son koşum",
+      "Failed step": "Başarısız adım",
+      "Epics": "Epic'ler",
+      "Requirements": "Gereksinimler",
+      "Test Cases": "Test Senaryoları",
+      "Sprints": "Sprintler",
+      "Test Runs": "Test Koşumları",
+      "Back to Sprints": "Sprintlere Dön",
+      "Run notes": "Koşum notları",
+      "Run notes saved.": "Koşum notları kaydedildi.",
+      "Test run deleted.": "Test koşumu silindi.",
+      "No projects yet.": "Henüz proje yok.",
+      "Cancel": "İptal",
       "Reqs": "Gereksinim",
       "Verified": "Doğrulandı",
       "Failed": "Başarısız",
@@ -347,6 +349,13 @@
       "Name": "Ad",
       "Title": "Başlık",
       "Description": "Açıklama",
+      "Read only": "Salt okunur",
+      "Roles that can edit and delete": "Düzenleme ve silme yetkisi",
+      "Show more": "Devamını göster",
+      "Show less": "Daralt",
+      "Shorten the description before copying this test case.": "Kopyalamadan önce test açıklamasını kısaltın.",
+      "Color guide": "Renk rehberi",
+      "Test results": "Test sonuçları",
       "Priority": "Öncelik",
       "Rank": "Sıra",
       "Code": "Kod",
@@ -384,6 +393,7 @@
       "Sprint updated.": "Sprint güncellendi.",
       "Sprint deleted.": "Sprint silindi.",
       "Demo project is already loaded.": "Demo projesi zaten yüklü.",
+      "Demo notes updated. Test history preserved.": "Demo notları güncellendi. Test geçmişi korundu.",
       "Demo titles updated. Test history preserved.": "Demo başlıkları güncellendi. Test geçmişi korundu.",
       "Sample demo project loaded with active sprint and live test runs.": "Örnek demo projesi, aktif sprint ve canlı test koşumlarıyla yüklendi.",
       "All workspace data cleared.": "Tüm sistem verileri sıfırlandı.",
@@ -398,6 +408,9 @@
       "Local": "Yerel",
       "Group 34": "Grup 34",
       "Active Session": "Aktif Oturum",
+      "Product Manager": "Proje Yöneticisi",
+      "Business Analyst": "İş Analisti",
+      "Quality Analyst": "Kalite Analisti",
       "User & Role": "Kullanıcı & Rol",
       "Switch Role": "Rol Değiştir",
       "Quick Boards": "Hızlı Panolar",
@@ -492,7 +505,7 @@
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode())) {
-        if (!node.parentElement || node.parentElement.closest("#ceng413-fab") || node.parentElement.tagName === "SCRIPT" || node.parentElement.tagName === "STYLE") {
+        if (!node.parentElement || node.parentElement.closest("#ceng413-fab, textarea, [translate=no]") || node.parentElement.tagName === "SCRIPT" || node.parentElement.tagName === "STYLE") {
           continue;
         }
         const trimmed = node.nodeValue.trim();

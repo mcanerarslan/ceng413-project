@@ -1,0 +1,134 @@
+<div class="sprint-section">
+  <div class="row-between">
+    <div>
+      <div class="section-eyebrow" style="margin:0 0 4px; padding-top:0; border-top:none;">
+        <span>Sprints &amp; Live Tracking</span>
+        <span class="section-count">{{ project.sprints|length }} sprint{{ '' if project.sprints|length == 1 else 's' }}</span>
+      </div>
+      <p class="hint" style="margin-top:0;">Group requirements into time-boxed iterations (Planned → Active → Completed → Archived) and open the Live Board for real-time QA tracking.</p>
+    </div>
+  </div>
+  {% if perms.manage_sprints %}
+    <details>
+      <summary>+ Add sprint</summary>
+      <form class="inline" method="post" action="/projects/{{ project.id }}/sprints{{ archive_query }}">
+        <input name="name" placeholder="Sprint name (e.g., Sprint 1)" required style="flex:1;" />
+        <input name="goal" placeholder="Sprint goal (optional)" style="flex:1;" />
+        <input name="start_date" type="date" title="Start date" />
+        <input name="end_date" type="date" title="End date" />
+        <button class="primary" type="submit">{{ icon('plus') }}Add Sprint</button>
+      </form>
+    </details>
+  {% endif %}
+
+  {% for sprint in project.sprints %}
+    <div class="sprint-box" id="sprint-{{ sprint.id }}">
+      <div class="row-between">
+        <div>
+          <span class="layer-tag sprint">Sprint</span>
+          <strong>{{ sprint.name }}</strong>
+          <span class="badge {{ sprint.state }}">{{ sprint.state|upper }}</span>
+          {% if sprint.start_date or sprint.end_date %}
+            <span class="muted" style="margin-left:6px;">{{ sprint.start_date or '—' }} → {{ sprint.end_date or '—' }}</span>
+          {% endif %}
+          {% if sprint.goal %}
+            <div class="muted" style="margin-top:4px;">{{ sprint.goal }}</div>
+          {% endif %}
+          {% set ssum = sprint_summaries[sprint.id] %}
+          <div class="kpi-strip">
+            <span class="badge archived">Total: {{ ssum.total }}</span>
+            <span class="badge verified">Verified: {{ ssum.verified }}</span>
+            <span class="badge failed">Failed: {{ ssum.failed }}</span>
+            <span class="badge waiting_for_tests">Waiting: {{ ssum.waiting_for_tests }}</span>
+            <span class="badge rate">Rate: {{ ssum.verification_rate }}%</span>
+          </div>
+        </div>
+        <div class="actions">
+          <a class="btn-link" href="/sprints/{{ sprint.id }}/board">{{ icon('board') }}Live Board</a>
+          {% if perms.manage_sprints %}
+            {% if sprint.state == 'planned' %}
+              <form method="post" action="/sprints/{{ sprint.id }}/state{{ archive_query }}">
+                <input type="hidden" name="state" value="active" />
+                <button class="primary" type="submit">{{ icon('play') }}Start Sprint</button>
+              </form>
+            {% elif sprint.state == 'active' %}
+              <form method="post" action="/sprints/{{ sprint.id }}/state{{ archive_query }}">
+                <input type="hidden" name="state" value="completed" />
+                <button class="primary" type="submit">{{ icon('check') }}Complete Sprint</button>
+              </form>
+            {% elif sprint.state == 'completed' %}
+              <form method="post" action="/sprints/{{ sprint.id }}/state{{ archive_query }}">
+                <input type="hidden" name="state" value="archived" />
+                <button type="submit">{{ icon('archive') }}Archive Sprint</button>
+              </form>
+            {% endif %}
+            {% call editor("sprints", sprint.id, "Edit Sprint") %}
+              <label class="edit-row">
+                <span>Name</span>
+                <input name="name" value="{{ sprint.name }}" required />
+              </label>
+              <label class="edit-row">
+                <span>Goal</span>
+                <input name="goal" value="{{ sprint.goal }}" placeholder="Sprint goal" />
+              </label>
+              <label class="edit-row">
+                <span>Start Date</span>
+                <input name="start_date" type="date" value="{{ sprint.start_date }}" />
+              </label>
+              <label class="edit-row">
+                <span>End Date</span>
+                <input name="end_date" type="date" value="{{ sprint.end_date }}" />
+              </label>
+            {% endcall %}
+            <form method="post" action="/sprints/{{ sprint.id }}/delete{{ archive_query }}" data-confirm="Delete this sprint? (Assigned requirements will stay in the backlog.)" data-confirm-tr="Bu sprint silinsin mi? (Atanan gereksinimler backlog'da korunur.)" data-confirm-tone="danger">
+              <button class="danger" type="submit">{{ icon('trash') }}Delete</button>
+            </form>
+          {% endif %}
+      </div>
+    </div>
+
+    {% if sprint.sprint_requirements %}
+      <div style="margin-top:8px;">
+        {% for link in sprint.sprint_requirements %}
+          <div class="sprint-req-row" data-result="{{ req_statuses[link.requirement.id] }}">
+            <div>
+              <span class="code-chip"><span>Requirement</span> · {{ link.requirement.code }}</span>
+              <a class="jump" href="{{ workspace_url('requirements', 'req-' ~ link.requirement.id) }}">{{ link.requirement.title }}</a>
+              <span class="badge {{ link.requirement.priority }}">{{ link.requirement.priority|upper }}</span>
+              <span class="badge {{ req_statuses[link.requirement.id] }}">{{ req_statuses[link.requirement.id].replace('_', ' ')|upper }}</span>
+            </div>
+          {% if perms.manage_sprints %}
+            <form method="post" action="/sprints/{{ sprint.id }}/requirements/{{ link.requirement.id }}/remove{{ archive_query }}">
+              <button class="danger" type="submit">{{ icon('trash') }}Remove</button>
+            </form>
+          {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted" style="margin:8px 0 0;">No requirements assigned to this sprint yet.</p>
+    {% endif %}
+    {% if perms.manage_sprints %}
+      {% set available_reqs = [] %}
+      {% for req_opt in project_reqs[project.id] %}
+        {% if req_opt.id not in sprint_req_ids[sprint.id] %}
+          {% set _ = available_reqs.append(req_opt) %}
+        {% endif %}
+      {% endfor %}
+      {% if available_reqs and sprint.state != 'archived' %}
+        <form class="inline" method="post" action="/sprints/{{ sprint.id }}/requirements{{ archive_query }}">
+          <select name="requirement_id" required style="flex:1;">
+            <option value="">Select requirement to add to sprint...</option>
+            {% for req_opt in available_reqs %}
+              <option value="{{ req_opt.id }}">{{ req_opt.code }} — {{ req_opt.title }}</option>
+            {% endfor %}
+          </select>
+          <button class="primary" type="submit">{{ icon('plus') }}Add to Sprint</button>
+        </form>
+      {% endif %}
+    {% endif %}
+      </div>
+    {% else %}
+      <p class="muted" style="margin:8px 0 0;">No sprints yet.</p>
+    {% endfor %}
+  </div>

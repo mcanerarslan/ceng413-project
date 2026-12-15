@@ -18,13 +18,13 @@ A stateless, server-rendered web application connecting **Projects → Prioritiz
 | --- | --- |
 | `app.py` | Flask application factory, SQLAlchemy 2 ORM models, team login guard, RBAC (`403 Forbidden`) enforcement, health probes (`/healthz`, `/readyz`), demo seed/reset endpoints, and all CRUD / execution / board routes. |
 | `logic.py` | Pure business logic module for derived statuses (`derive_test_status`, `derive_requirement_status`, `derive_sprint_summary`), sprint lifecycle rules (`can_transition_sprint`), and RBAC permissions (`can_perform`). |
-| `templates/index.html` | Symmetric 3-column responsive workspace: System Services & Runtime panel (left), Projects / Epics / Requirements / Test Cases / Sprints (center), Active Session & Quick Sprint Boards (right). |
+| `templates/index.html` | Shared navigation for Projects, Epics, Requirements, Test Cases, Sprints and Test Runs. Open each section with `/?page=projects`, `epics`, `requirements`, `tests`, `sprints` or `runs` as the page parameter. |
 | `templates/board.html` | 3-column **Live Sprint Board** (`Waiting for tests` · `Failed` · `Verified`) with live KPI summary and direct step-by-step QA execution. |
 | `templates/login.html` | Team sign-in screen enforced whenever `APP_USERS` is configured. |
 | `templates/_icons.html` | Shared inline SVG icon macro (zero external CDN dependencies). |
 | `templates/_widget.html` | Floating utility widget (Dark/Light theme, EN/TR language switch, demo data seed/reset), styled confirmation modals, role permissions (`?`) modal, and stacked auto-dismiss toast notifications. |
 | `tests/test_logic.py` | Unit tests covering all 5 mandatory status derivation rules, sprint transition validation, and the RBAC permission matrix. |
-| `tests/test_app.py` | End-to-end integration tests covering all 24 functional requirements, login guard, HTTP `403` RBAC checks, multi-worker session consistency, demo seed/reset, and the full Live Sprint Board flow (37 tests total). |
+| `tests/test_app.py` | End-to-end integration tests covering all 24 functional requirements, login guard, HTTP `403` RBAC checks, multi-worker session consistency, demo seed/reset, and the full Live Sprint Board flow. |
 | `Dockerfile` | Multi-stage build (`python:3.12-slim-bookworm`), patched OS packages, non-root `USER 65532`, `EXPOSE 8080`, `/healthz` `HEALTHCHECK`, Gunicorn `--preload` with 20s graceful shutdown. |
 | `pipeline.sh` & `.github/workflows/ci.yml` | Automated lint (`ruff`), tests (`pytest --cov`), SAST (`bandit`), SCA (`pip-audit`), and Dockerfile/secret policy checks. |
 
@@ -36,7 +36,7 @@ A stateless, server-rendered web application connecting **Projects → Prioritiz
 2. **Requirements (`FR-05` – `FR-08`):** Create/edit/delete functional requirements with auto-incrementing codes, descriptions, and acceptance criteria; filter by search query, epic, and priority; view linked test counts.
 3. **Test Cases (`FR-09` – `FR-13`):** Create/edit/delete test cases linked to requirements; add/edit/delete ordered test steps; reorder steps (`↑`/`↓`); clone test cases with all ordered steps.
 4. **Sprints (`FR-14` – `FR-17`):** Create/edit/delete sprints with goals and dates; assign and remove requirements without deleting backlog items; enforce lifecycle transitions (`planned → active → completed → archived`).
-5. **Execution & Live Status (`FR-18` – `FR-24`):** Start test runs, record step results (`passed`, `failed`, `not_run`) with notes; automatically derive test, requirement, and sprint statuses; 3-column Live Sprint Board; full per-test execution history.
+5. **Execution & Live Status (`FR-18` – `FR-24`):** Start test runs, record step results (`passed`, `failed`, `not_run`) with notes; automatically derive test, requirement, and sprint statuses; 3-column Live Sprint Board; full per-test execution history. PM and QA can edit run notes and historical step results or delete a run with confirmation. The latest remaining run determines board status.
 6. **Role-Based Access Control (Bonus):** Enforces 3 project roles (`PM`, `BA`, `QA`) both in the UI and at the backend route level with HTTP `403 Forbidden`:
    - **PM:** Full project, epic, requirement, test, sprint, and workspace management.
    - **BA:** Manages epics and functional requirements; restricted from project/sprint deletion and test execution (`403`).
