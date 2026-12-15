@@ -132,7 +132,15 @@ def next_code(prefix: str, existing_codes: list[str]) -> str:
         m = pattern.match((code or "").strip().upper())
         if m:
             highest = max(highest, int(m.group(1)))
-    return f"{prefix}-{highest + 1:02d}"
+    candidate = f"{prefix}-{highest + 1:02d}"
+    if len(candidate) <= TEXT_LIMITS["code"]:
+        return candidate
+    # A manually entered maximum sequence number leaves no room for another digit.
+    used = {code.strip().upper() for code in existing_codes}
+    number = 1
+    while f"{prefix}-{number:02d}" in used:
+        number += 1
+    return f"{prefix}-{number:02d}"
 
 
 def init_database(engine) -> None:
@@ -148,7 +156,22 @@ def init_database(engine) -> None:
         Base.metadata.create_all(engine, checkfirst=True)
 
 
-TEXT_LIMITS = {"title": 128, "description": 2048}
+MAX_EPIC_RANK = 100
+SEARCH_LIMIT = 128
+TEXT_LIMITS = {
+    "acceptance_criteria": 2048,
+    "actual_result": 512,
+    "code": 16,
+    "name": 64,
+    "title": 128,
+    "description": 2048,
+    "preconditions": 512,
+    "steps": 2048,
+    "action": 512,
+    "expected_result": 512,
+    "goal": 512,
+    "notes": 1024,
+}
 
 
 class Base(DeclarativeBase):
@@ -376,6 +399,50 @@ DEMO_RUN_NOTES = {
 }
 
 
+# Shared by the demo loader and the non-submitting form examples.
+DEMO_FIELDS = {
+    "project": {
+        "name": DEMO_NAME,
+        "description": "Student portal demo project for managing login and courses.",
+    },
+    "epic": {
+        "title": DEMO_TITLES["Student Login"],
+        "description": "Students use their university account to access the portal and recover a forgotten password.",
+        "priority_rank": 1,
+    },
+    "requirement": {
+        "code": "REQ-01",
+        "title": DEMO_TITLES["Sign in with school email"],
+        "description": "Students can log in using their school email and password.",
+        "acceptance_criteria": "- Correct password opens the home page\n- Wrong password shows an error message",
+    },
+    "test": {
+        "code": "TC-01",
+        "title": DEMO_TITLES["Normal student login"],
+        "preconditions": "Student account is active",
+        "description": "Confirm that a student with an active account can reach the home page without a sign-in error.",
+    },
+    "step": {
+        "action": "Open the login page",
+        "expected_result": "Login form is shown",
+    },
+    "second_step": {
+        "action": "Enter valid email and password",
+        "expected_result": "Home page opens",
+    },
+    "sprint": {
+        "name": "Sprint 1 - Core MVP",
+        "goal": "Verify student sign-in, password reset link expiration, and enrollment limits for full courses",
+        "start_date": "2026-12-08",
+        "end_date": "2026-12-22",
+    },
+}
+DEMO_STEPS = "\n".join(
+    f"{step['action']} | {step['expected_result']}"
+    for step in (DEMO_FIELDS["step"], DEMO_FIELDS["second_step"])
+)
+
+
 def fill_demo_notes(run: TestRun) -> None:
     case = run.test_case
     if case.requirement.epic.project.name != DEMO_NAME or case.code not in DEMO_RUN_NOTES:
@@ -408,6 +475,10 @@ def create_app(
     app_users_raw: Optional[str] = None,
 ) -> Flask:
     flask_app = Flask(__name__)
+    flask_app.jinja_env.globals.update(
+        demo=DEMO_FIELDS, demo_steps=DEMO_STEPS, demo_notes=DEMO_NOTES, run_examples=DEMO_RUN_NOTES,
+        text_limits=TEXT_LIMITS, max_epic_rank=MAX_EPIC_RANK, search_limit=SEARCH_LIMIT
+    )
     raw_users = os.environ.get("APP_USERS", "") if app_users_raw is None else app_users_raw
     team_users = parse_team_users(raw_users)
     auth_enabled = bool(team_users)
@@ -493,8 +564,14 @@ def create_app(
         denied = require_permission(permission)
         if denied:
             return denied
+        if permission == "manage_epics":
+            rank = request.form.get("priority_rank", "").strip()
+            if rank and (not re.fullmatch(r"[0-9]{1,3}", rank) or not 1 <= int(rank) <= MAX_EPIC_RANK):
+                return jsonify(error="Invalid rank", field="priority_rank", min=1, max=MAX_EPIC_RANK), 400
         for field, limit in TEXT_LIMITS.items():
             value = request.form.get(field, "").replace("\r\n", "\n")
+            if field == "code":
+                value = value.upper()
             if len(value) > limit:
                 return jsonify(error="Text too long", field=field, limit=limit), 400
         return None
@@ -558,7 +635,10 @@ def create_app(
             filters = ("q", "priority", "epic_id")
             page = "requirements" if any(k in request.args for k in filters) else "projects"
         show_archived = request.args.get("show_archived", "0") == "1"
-        q = (request.args.get("q") or "").strip()
+        q = request.args.get("q", "")
+        if len(q) > SEARCH_LIMIT:
+            return jsonify(error="Text too long", field="q", limit=SEARCH_LIMIT), 400
+        q = q.strip()
         priority_filter = (request.args.get("priority") or "").strip().lower()
         epic_filter_raw = (request.args.get("epic_id") or "").strip()
         epic_filter = int(epic_filter_raw) if epic_filter_raw.isdigit() else None
@@ -655,7 +735,6 @@ def create_app(
                 "index.html",
                 editing_roles=[r for r in ("pm", "ba", "qa") if can_perform(r, permission)],
                 pages=pages,
-                text_limits=TEXT_LIMITS,
                 page=page,
                 workspace_url=workspace_url,
                 projects=projects,
@@ -759,10 +838,7 @@ def create_app(
                 project = db.get(Project, project_id)
                 if project is not None:
                     raw_rank = (request.form.get("priority_rank") or "").strip()
-                    try:
-                        rank = int(raw_rank) if raw_rank else len(project.epics) + 1
-                    except ValueError:
-                        rank = len(project.epics) + 1
+                    rank = int(raw_rank) if raw_rank else min(len(project.epics) + 1, MAX_EPIC_RANK)
                     epic = Epic(
                         project_id=project_id,
                         title=title,
@@ -831,7 +907,7 @@ def create_app(
                         code = next_code("REQ", existing)
                     req = Requirement(
                         epic_id=epic.id,
-                        code=code[:32],
+                        code=code,
                         title=title,
                         description=(request.form.get("description") or "").strip(),
                         acceptance_criteria=(
@@ -858,7 +934,7 @@ def create_app(
                     req.title = title
                     code = (request.form.get("code") or "").strip().upper()
                     if code:
-                        req.code = code[:32]
+                        req.code = code
                     req.description = (request.form.get("description") or "").strip()
                     req.acceptance_criteria = (
                         request.form.get("acceptance_criteria") or ""
@@ -909,7 +985,7 @@ def create_app(
                         code = next_code("TC", existing)
                     tc = TestCase(
                         requirement_id=req.id,
-                        code=code[:32],
+                        code=code,
                         title=title,
                         description=(request.form.get("description") or "").strip(),
                         preconditions=(request.form.get("preconditions") or "").strip(),
@@ -921,6 +997,10 @@ def create_app(
                         [ln.strip() for ln in raw_steps.splitlines() if ln.strip()], start=1
                     ):
                         parts = [p.strip() for p in line.split("|", 1)]
+                        for field, value in zip(("action", "expected_result"), parts):
+                            if len(value) > TEXT_LIMITS[field]:
+                                return jsonify(error="Text too long", field=field,
+                                               limit=TEXT_LIMITS[field], step=idx), 400
                         db.add(
                             TestStep(
                                 test_case_id=tc.id,
@@ -947,7 +1027,7 @@ def create_app(
                     tc.title = title
                     code = (request.form.get("code") or "").strip().upper()
                     if code:
-                        tc.code = code[:32]
+                        tc.code = code
                     tc.description = (request.form.get("description") or "").strip()
                     tc.preconditions = (request.form.get("preconditions") or "").strip()
                     db.commit()
@@ -989,6 +1069,15 @@ def create_app(
                 if len(source.description.replace("\r\n", "\n")) > TEXT_LIMITS["description"]:
                     flash("Shorten the description before copying this test case.")
                     return redirect(workspace_url("tests", f"tc-{test_id}"))
+                if len(source.preconditions.replace("\r\n", "\n")) > TEXT_LIMITS["preconditions"]:
+                    flash("Shorten the preconditions before copying this test case.")
+                    return redirect(workspace_url("tests", f"tc-{test_id}"))
+                if any(
+                    len(getattr(step, field).replace("\r\n", "\n")) > TEXT_LIMITS[field]
+                    for step in source.steps for field in ("action", "expected_result")
+                ):
+                    flash("Shorten the steps before copying this test case.")
+                    return redirect(workspace_url("tests", f"tc-{test_id}"))
                 clone = TestCase(
                     requirement_id=source.requirement_id,
                     code=clone_code,
@@ -1014,7 +1103,7 @@ def create_app(
 
     @flask_app.post("/tests/<int:test_id>/steps")
     def add_test_step(test_id: int):
-        denied = require_permission("manage_tests")
+        denied = validate_record("manage_tests")
         if denied:
             return denied
         action = (request.form.get("action") or "").strip()
@@ -1036,7 +1125,7 @@ def create_app(
 
     @flask_app.post("/steps/<int:step_id>/edit")
     def edit_test_step(step_id: int):
-        denied = require_permission("manage_tests")
+        denied = validate_record("manage_tests")
         if denied:
             return denied
         action = (request.form.get("action") or "").strip()
@@ -1105,7 +1194,7 @@ def create_app(
 
     @flask_app.post("/projects/<int:project_id>/sprints")
     def create_sprint(project_id: int):
-        denied = require_permission("manage_sprints")
+        denied = validate_record("manage_sprints")
         if denied:
             return denied
         name = (request.form.get("name") or "").strip()
@@ -1115,7 +1204,7 @@ def create_app(
                 if project is not None:
                     sprint = Sprint(
                         project_id=project.id,
-                        name=name[:160],
+                        name=name,
                         goal=(request.form.get("goal") or "").strip(),
                         start_date=(request.form.get("start_date") or "").strip()[:20],
                         end_date=(request.form.get("end_date") or "").strip()[:20],
@@ -1129,7 +1218,7 @@ def create_app(
 
     @flask_app.post("/sprints/<int:sprint_id>/edit")
     def edit_sprint(sprint_id: int):
-        denied = require_permission("manage_sprints")
+        denied = validate_record("manage_sprints")
         if denied:
             return denied
         name = (request.form.get("name") or "").strip()
@@ -1137,7 +1226,7 @@ def create_app(
             with Session(engine) as db:
                 sprint = db.get(Sprint, sprint_id)
                 if sprint is not None:
-                    sprint.name = name[:160]
+                    sprint.name = name
                     sprint.goal = (request.form.get("goal") or "").strip()
                     sprint.start_date = (request.form.get("start_date") or "").strip()[:20]
                     sprint.end_date = (request.form.get("end_date") or "").strip()[:20]
@@ -1284,7 +1373,7 @@ def create_app(
 
     @flask_app.post("/tests/<int:test_id>/runs")
     def start_test_run(test_id: int):
-        denied = require_permission("run_tests")
+        denied = validate_record("run_tests")
         if denied:
             return denied
         with Session(engine) as db:
@@ -1318,7 +1407,7 @@ def create_app(
 
     @flask_app.post("/runs/<int:run_id>/edit")
     def edit_run(run_id: int):
-        denied = require_permission("run_tests")
+        denied = validate_record("run_tests")
         if denied:
             return denied
         with Session(engine) as db:
@@ -1346,7 +1435,7 @@ def create_app(
 
     @flask_app.post("/step-results/<int:result_id>")
     def update_step_result(result_id: int):
-        denied = require_permission("run_tests")
+        denied = validate_record("run_tests")
         if denied:
             return denied
         new_status = normalize_step_status(request.form.get("status"))
@@ -1404,19 +1493,14 @@ def create_app(
                     flash("Demo project is already loaded.")
                 return redirect(url_for("home", _anchor=f"project-{existing.id}"))
 
-            project = Project(
-                name=DEMO_NAME,
-                description="Student portal demo project for managing login and courses.",
-            )
+            project = Project(**DEMO_FIELDS["project"])
             db.add(project)
             db.flush()
 
             ep_auth = Epic(
                 project_id=project.id,
-                title=DEMO_TITLES["Student Login"],
-                description="Students use their university account to access the portal and recover a forgotten password.",
                 priority="critical",
-                priority_rank=1,
+                **DEMO_FIELDS["epic"],
             )
             ep_course = Epic(
                 project_id=project.id,
@@ -1430,11 +1514,8 @@ def create_app(
 
             req1 = Requirement(
                 epic_id=ep_auth.id,
-                code="REQ-01",
-                title=DEMO_TITLES["Sign in with school email"],
-                description="Students can log in using their school email and password.",
-                acceptance_criteria="- Correct password opens the home page\n- Wrong password shows an error message",
                 priority="critical",
+                **DEMO_FIELDS["requirement"],
             )
             req2 = Requirement(
                 epic_id=ep_auth.id,
@@ -1457,10 +1538,7 @@ def create_app(
 
             tc1 = TestCase(
                 requirement_id=req1.id,
-                code="TC-01",
-                title=DEMO_TITLES["Normal student login"],
-                preconditions="Student account is active",
-                description="Confirm that a student with an active account can reach the home page without a sign-in error.",
+                **DEMO_FIELDS["test"],
             )
             tc2 = TestCase(
                 requirement_id=req2.id,
@@ -1482,14 +1560,12 @@ def create_app(
             s1a = TestStep(
                 test_case_id=tc1.id,
                 step_order=1,
-                action="Open the login page",
-                expected_result="Login form is shown",
+                **DEMO_FIELDS["step"],
             )
             s1b = TestStep(
                 test_case_id=tc1.id,
                 step_order=2,
-                action="Enter valid email and password",
-                expected_result="Home page opens",
+                **DEMO_FIELDS["second_step"],
             )
             s2a = TestStep(
                 test_case_id=tc2.id,
@@ -1577,11 +1653,8 @@ def create_app(
             fill_demo_notes(run_fail)
             sprint = Sprint(
                 project_id=project.id,
-                name="Sprint 1 - Core MVP",
-                goal="Verify student sign-in, password reset link expiration, and enrollment limits for full courses",
-                start_date="2026-12-08",
-                end_date="2026-12-22",
                 state="active",
+                **DEMO_FIELDS["sprint"],
             )
             db.add(sprint)
             db.flush()

@@ -1,15 +1,25 @@
-{% macro counted_field(name, value='', hint='', disabled=false) -%}
+{% macro counted_field(name, example, value='', hint='', disabled=false, required=false, field_id='') -%}
+  {% set hint = hint or name|replace('_', ' ')|title %}
+  {% set separator = '\n' if name in ('steps', 'acceptance_criteria') else ' ' %}
+  {% set placeholder = hint ~ separator ~ 'e.g., ' ~ example %}
   {% set limit = text_limits[name] %}
-  <span class="counted-field counted-{{ name }}">
-    {% if name == 'description' %}
-      <textarea name="description" rows="4" maxlength="{{ limit }}" placeholder="{{ hint }}" {% if disabled %}disabled{% endif %}>{{ value }}</textarea>
-    {% else %}
-      <input name="title" value="{{ value }}" maxlength="{{ limit }}" placeholder="{{ hint }}" required />
-    {% endif %}
-    <span class="field-count" translate="no">
-      <span class="count-value">{{ value|length }}</span> / {{ limit }}
-      <span class="count-ring" aria-hidden="true"></span>
+  {% set rows = {'description': 4, 'acceptance_criteria': 3, 'steps': 4, 'preconditions': 2, 'goal': 2, 'notes': 3, 'action': 2, 'expected_result': 2}.get(name) %}
+  <span class="counted-field counted-{{ name }}{% if rows %} counted-multiline{% endif %}">
+    <span class="field-control">
+      {% if rows %}
+        <textarea name="{{ name }}" rows="{{ rows }}" maxlength="{{ limit }}" placeholder="{{ placeholder }}" data-hint="{{ hint }}"
+          {% if required %}required{% endif %}
+          {% if name == 'steps' %}data-action-limit="{{ text_limits.action }}" data-expected-limit="{{ text_limits.expected_result }}"{% endif %}
+          {% if field_id %}id="{{ field_id }}"{% endif %} {% if disabled %}disabled{% endif %}>{{ value }}</textarea>
+      {% else %}
+        <input name="{{ name }}" value="{{ value }}" {% if name == "actual_result" %}aria-label="Note"{% endif %} maxlength="{{ limit }}" placeholder="{{ placeholder }}" data-hint="{{ hint }}" {% if required or name in ('title', 'name') %}required{% endif %} {% if disabled %}disabled{% endif %} />
+      {% endif %}
+      <span class="field-count" translate="no">
+        <span class="count-value">{{ value|length }}</span> / {{ limit }}
+        <span class="count-ring" aria-hidden="true"></span>
+      </span>
     </span>
+    <small class="field-example" translate="no"><span class="example-label">{{ hint }} · </span><span class="example-prefix">e.g.,</span> <span>{{ example }}</span></small>
   </span>
 {%- endmacro %}
 

@@ -7,8 +7,8 @@
         <summary>+ Add requirement</summary>
         <form method="post" action="/epics/{{ epic.id }}/requirements{{ archive_query }}" style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
           <div class="actions" style="width:100%;">
-            <input name="code" placeholder="Code (auto)" style="width:110px;" />
-            {{ counted_field("title", hint="Requirement title (e.g., User can reset password)") }}
+            {{ counted_field("code", demo.requirement.code, hint="Code (auto)") }}
+            {{ counted_field("title", demo.requirement.title, hint="Requirement title") }}
             <select name="priority">
               <option value="critical">Critical</option>
               <option value="high" selected>High</option>
@@ -16,14 +16,14 @@
               <option value="low">Low</option>
             </select>
           </div>
-          {{ counted_field("description", hint="Description (optional)") }}
-          <textarea name="acceptance_criteria" rows="2" placeholder="Acceptance criteria (optional)"></textarea>
+          {{ counted_field("description", demo.requirement.description, hint="Description (optional)") }}
+          {{ counted_field("acceptance_criteria", demo.requirement.acceptance_criteria, hint="Acceptance criteria (optional)") }}
           <div><button class="primary" type="submit">{{ icon('plus') }}Add Requirement</button></div>
         </form>
       </details>
     {% endif %}
     {% for req in filtered_reqs[epic.id] %}
-      <div class="req" data-result="{{ req_statuses[req.id] }}" id="req-{{ req.id }}">
+      <div class="req" data-code="{{ req.code }}" data-criterion="{{ (req.acceptance_criteria or '').strip().split('\n')[0] }}" data-result="{{ req_statuses[req.id] }}" id="req-{{ req.id }}">
         <div class="row-between">
           <div>
             <span class="code-chip"><span>Requirement</span> · {{ req.code }}</span>

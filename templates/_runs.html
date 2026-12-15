@@ -3,7 +3,7 @@
 {% for req in project_reqs[project.id] %}
   {% for tc in req.tests %}
     {% set state.has_tests = true %}
-    <section class="group" id="tc-{{ tc.id }}">
+    <section class="group" id="tc-{{ tc.id }}" data-code="{{ tc.code }}">
       <div class="row-between">
         <div>
           <div class="muted">{{ req.code }} · {{ req.title }}
@@ -40,7 +40,7 @@
             {% if perms.run_tests %}
               <div class="actions">
                 {% call editor("runs", run.id, "Run notes") %}
-                  <textarea rows="3" id="notes-{{ run.id }}" name="notes">{{ run.notes }}</textarea>
+                  {{ counted_field("notes", run_examples.get(tc.code, run_examples["TC-01"]), value=run.notes, hint="Run notes", field_id="notes-" ~ run.id) }}
                 {% endcall %}
                 <form method="post" action="/runs/{{ run.id }}/delete{{ archive_query }}" data-confirm="Delete run #{{ run.id }} and its step results?" data-confirm-tr="{{ run.id }} numaralı koşum ve adım sonuçları silinsin mi?" data-confirm-tone="danger">
                   <button class="danger" type="submit">{{ icon('trash') }}Delete</button>

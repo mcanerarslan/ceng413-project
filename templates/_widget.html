@@ -3,7 +3,8 @@
   .result-step { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
   .result-body { flex:1 1 200px; min-width:0; overflow-wrap:anywhere; }
   .result-step .result-actions { max-width:100%; margin-left:auto; justify-content:flex-end; }
-  .result-step input { width:180px; min-width:0; max-width:100%; padding:5px 8px; box-sizing:border-box; font-size:.83rem; }
+  .result-step .counted-actual_result { flex:1 1 240px; width:240px; max-width:100%; }
+  .result-step input { min-width:0; max-width:100%; padding:5px 8px; box-sizing:border-box; font-size:.83rem; }
   .result-note summary { list-style:none; color:var(--neutral); font-size:.83rem; font-weight:500; margin-top:4px; }
   .result-note summary .ico { vertical-align:middle; color:var(--info); }
   .result-note summary:hover { text-decoration:underline; }
@@ -133,6 +134,12 @@
       </button>
       <span class="fab-label" id="fab-lang-label">Türkçe</span>
     </div>
+    {% if page is defined or sprint is defined %}
+      <div class="fab-item">
+        <button type="button" class="fab-circle lang-btn" id="fab-tour" aria-labelledby="tour-label">{{ icon('play') }}</button>
+        <label class="fab-label" for="fab-tour" id="tour-label" style="cursor:pointer">Start tour</label>
+      </div>
+    {% endif %}
     {% if (show_demo_seed is not defined or show_demo_seed) and (perms is not defined or perms.manage_demo) %}
       <form
         class="fab-item"
@@ -419,18 +426,23 @@
     };
 
     const PLACEHOLDER_TR = {
-      "Project name (e.g., Campus Portal)": "Proje adı (ör. Kampüs Portalı)",
+      "Title": "Başlık",
+      "Name": "Ad",
+      "Code": "Kod",
+      "Run notes": "Koşum notları",
+      "Project name": "Proje adı",
       "Short description (optional)": "Kısa açıklama (isteğe bağlı)",
-      "Filter requirements by code, title, criteria...": "Gereksinim kodu, başlık veya kritere göre ara...",
+      "Search requirements (e.g., {{ demo.requirement.code }})": "Gereksinim ara (ör. {{ demo.requirement.code }})",
+      "Rank (e.g., {{ demo.epic.priority_rank }})": "Sıra (ör. {{ demo.epic.priority_rank }})",
       "Description": "Açıklama",
       "Description (optional)": "Açıklama (isteğe bağlı)",
-      "Epic title (e.g., User Authentication)": "Epic başlığı (ör. Kullanıcı Girişi)",
+      "Epic title": "Epic başlığı",
       "Rank": "Sıra",
       "Code (auto)": "Kod (otomatik)",
-      "Requirement title (e.g., User can reset password)": "Gereksinim başlığı (ör. Şifre sıfırlama)",
+      "Requirement title": "Gereksinim başlığı",
       "Acceptance criteria (optional)": "Kabul kriterleri (isteğe bağlı)",
       "Acceptance criteria": "Kabul kriterleri",
-      "Test case title (e.g., Valid password login)": "Test senaryosu başlığı (ör. Geçerli giriş)",
+      "Test case title": "Test senaryosu başlığı",
       "Preconditions (optional)": "Ön koşullar (isteğe bağlı)",
       "Preconditions": "Ön koşullar",
       "Initial ordered steps (one per line, optional: Action | Expected Result)": "Başlangıç adımları (satır başına 1 adım, isteğe bağlı: Adım | Beklenen Sonuç)",
@@ -439,7 +451,7 @@
       "Expected result": "Beklenen sonuç",
       "Actual result / note": "Gerçekleşen sonuç / not",
       "Note": "Not",
-      "Sprint name (e.g., Sprint 1)": "Sprint adı (ör. Sprint 1)",
+      "Sprint name": "Sprint adı",
       "Sprint goal (optional)": "Sprint hedefi (isteğe bağlı)",
       "Sprint goal": "Sprint hedefi",
       "name@example.com": "isim@ornek.com"
@@ -520,6 +532,19 @@
         }
       }
       document.querySelectorAll("input[placeholder], textarea[placeholder]").forEach((el) => {
+        if (el.dataset.hint) {
+          const wrapper = el.closest(".counted-field");
+          const label = el.dataset.hint;
+          const prefix = targetLang === "tr" ? "ör." : "e.g.,";
+          const example = wrapper.querySelector(".field-example span:last-child").textContent;
+          const translated = targetLang === "tr" ? PLACEHOLDER_TR[label] || label : label;
+          wrapper.querySelector(".example-label").textContent = translated + " · ";
+          wrapper.querySelector(".example-prefix").textContent = prefix;
+          const separator = ["steps", "acceptance_criteria"].includes(el.name) ? "\n" : " ";
+          el.placeholder = translated
+            + separator + prefix + " " + example;
+          return;
+        }
         const curPh = el.getAttribute("placeholder");
         if (curPh && Object.prototype.hasOwnProperty.call(phMap, curPh)) {
           el.setAttribute("placeholder", phMap[curPh]);
@@ -528,6 +553,8 @@
       localStorage.setItem("ceng413_lang", targetLang);
       langCode.textContent = targetLang === "tr" ? "EN" : "TR";
       langLbl.textContent = targetLang === "tr" ? "English" : "Türkçe";
+      const tourLabel = document.getElementById("tour-label");
+      if (tourLabel) tourLabel.textContent = targetLang === "tr" ? "Turu başlat" : "Start tour";
       if (demoLbl) {
         demoLbl.textContent = targetLang === "tr" ? "Demo Verisi Yükle" : "Load Demo Data";
       }
@@ -734,3 +761,10 @@
     });
   })();
 </script>
+
+{% if page is defined or sprint is defined %}
+  <link rel="stylesheet" href="/static/driver/driver.css">
+  <link rel="stylesheet" href="/static/tour.css">
+  <script defer src="/static/driver/driver.js.iife.js"></script>
+  <script defer src="/static/tour.js"></script>
+{% endif %}

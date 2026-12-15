@@ -12,10 +12,10 @@
     <details>
       <summary>+ Add sprint</summary>
       <form class="inline" method="post" action="/projects/{{ project.id }}/sprints{{ archive_query }}">
-        <input name="name" placeholder="Sprint name (e.g., Sprint 1)" required style="flex:1;" />
-        <input name="goal" placeholder="Sprint goal (optional)" style="flex:1;" />
-        <input name="start_date" type="date" title="Start date" />
-        <input name="end_date" type="date" title="End date" />
+        {{ counted_field("name", demo.sprint.name, hint="Sprint name") }}
+        {{ counted_field("goal", demo.sprint.goal, hint="Sprint goal (optional)") }}
+        <label class="edit-row"><span>Start date</span><input name="start_date" type="date" /><small class="date-example">e.g., {{ demo.sprint.start_date }}</small></label>
+        <label class="edit-row"><span>End date</span><input name="end_date" type="date" /><small class="date-example">e.g., {{ demo.sprint.end_date }}</small></label>
         <button class="primary" type="submit">{{ icon('plus') }}Add Sprint</button>
       </form>
     </details>
@@ -35,7 +35,7 @@
             <div class="muted" style="margin-top:4px;">{{ sprint.goal }}</div>
           {% endif %}
           {% set ssum = sprint_summaries[sprint.id] %}
-          <div class="kpi-strip">
+          <div class="kpi-strip" data-total="{{ ssum.total }}" data-verified="{{ ssum.verified }}" data-rate="{{ ssum.verification_rate }}">
             <span class="badge archived">Total: {{ ssum.total }}</span>
             <span class="badge verified">Verified: {{ ssum.verified }}</span>
             <span class="badge failed">Failed: {{ ssum.failed }}</span>
@@ -65,11 +65,11 @@
             {% call editor("sprints", sprint.id, "Edit Sprint") %}
               <label class="edit-row">
                 <span>Name</span>
-                <input name="name" value="{{ sprint.name }}" required />
+                {{ counted_field("name", demo.sprint.name, value=sprint.name) }}
               </label>
               <label class="edit-row">
                 <span>Goal</span>
-                <input name="goal" value="{{ sprint.goal }}" placeholder="Sprint goal" />
+                {{ counted_field("goal", demo.sprint.goal, value=sprint.goal, hint="Sprint goal") }}
               </label>
               <label class="edit-row">
                 <span>Start Date</span>

@@ -1,5 +1,8 @@
 {% from "_icons.html" import icon %}
+{% from "_text_fields.html" import counted_field %}
 {% macro step(sr, editable, board_url='', query='') %}
+  {% set samples = demo_notes.get(sr.action, demo_notes[demo.step.action]) %}
+  {% set observation = samples.get(sr.status, samples.passed) %}
   {% set pending = sr.status == 'not_run' %}
   {% set endpoint = '/step-results/' ~ sr.id ~ query %}
   <div class="{{ 'step-mini' if board_url else 'run-step' }} result-step" id="result-{{ sr.id }}">
@@ -15,7 +18,7 @@
           <form class="actions" method="post" action="{{ endpoint }}">
             {% if board_url %}<input type="hidden" name="next" value="{{ board_url }}" />{% endif %}
             <input type="hidden" name="note_only" value="1" />
-            <input name="actual_result" value="{{ sr.actual_result }}" placeholder="Actual result / note" aria-label="Note" />
+            {{ counted_field("actual_result", observation, value=sr.actual_result, hint="Actual result / note") }}
             <button class="primary" type="submit">{{ icon('check') }}Save</button>
           </form>
         </details>
@@ -27,7 +30,7 @@
       <form class="actions result-actions" method="post" action="{{ endpoint }}">
         {% if board_url %}<input type="hidden" name="next" value="{{ board_url }}" />{% endif %}
         {% if pending %}
-          <input name="actual_result" value="{{ sr.actual_result }}" placeholder="Actual result / note" aria-label="Note" />
+          {{ counted_field("actual_result", observation, value=sr.actual_result, hint="Actual result / note") }}
         {% endif %}
         {% if pending or sr.status == 'failed' %}
           <button class="pass-btn" type="submit" name="status" value="passed">{{ icon('check') }}Pass</button>

@@ -17,6 +17,7 @@ ENV PATH="/opt/venv/bin:$PATH" PORT=8080
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=65532:65532 app.py logic.py ./
 COPY --chown=65532:65532 templates ./templates
+COPY --chown=65532:65532 static ./static
 USER 65532
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8080\")}/healthz', timeout=3)" || exit 1

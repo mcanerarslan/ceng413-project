@@ -7,18 +7,18 @@
         <summary>+ Add test case</summary>
         <form method="post" action="/requirements/{{ req.id }}/tests{{ archive_query }}" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
           <div class="actions" style="width:100%;">
-            <input name="code" placeholder="Code (auto)" style="width:100px;" />
-            {{ counted_field("title", hint="Test case title (e.g., Valid password login)") }}
+            {{ counted_field("code", demo.test.code, hint="Code (auto)") }}
+            {{ counted_field("title", demo.test.title, hint="Test case title") }}
           </div>
-          <input name="preconditions" placeholder="Preconditions (optional)" />
-          {{ counted_field("description", hint="Description (optional)") }}
-          <textarea name="steps" rows="2" placeholder="Initial ordered steps (one per line, optional: Action | Expected Result)"></textarea>
+          {{ counted_field("preconditions", demo.test.preconditions, hint="Preconditions (optional)") }}
+          {{ counted_field("description", demo.test.description, hint="Description (optional)") }}
+          {{ counted_field("steps", demo_steps, hint="Initial ordered steps (one per line, optional: Action | Expected Result)") }}
           <div><button class="primary" type="submit">{{ icon('plus') }}Add Test Case</button></div>
         </form>
       </details>
     {% endif %}
     {% for tc in req.tests %}
-      <div class="tc-box" data-result="{{ test_statuses[tc.id] }}" id="tc-{{ tc.id }}">
+      <div class="tc-box" data-code="{{ tc.code }}" data-result="{{ test_statuses[tc.id] }}" id="tc-{{ tc.id }}">
         <div class="row-between">
           <div>
             <span class="code-chip"><span>Test Case</span> · {{ tc.code }}</span>
@@ -57,7 +57,7 @@
         </div>
       {% endif %}
       {% for step in tc.steps %}
-        <div class="step-row">
+        <div class="step-row" data-action="{{ step.action }}">
           <div>
             <strong>Step {{ step.step_order }}:</strong> {{ step.action }}
             {% if step.expected_result %}
@@ -77,11 +77,11 @@
               {% call editor("steps", step.id, "Edit Test Step") %}
                 <label class="edit-row">
                   <span>Action</span>
-                  <input name="action" value="{{ step.action }}" required />
+                  {{ counted_field("action", demo.step.action, value=step.action, hint="Step action...", required=true) }}
                 </label>
                 <label class="edit-row">
                   <span>Expected</span>
-                  <input name="expected_result" value="{{ step.expected_result }}" placeholder="Expected result" />
+                  {{ counted_field("expected_result", demo.step.expected_result, value=step.expected_result, hint="Expected result (optional)") }}
                 </label>
               {% endcall %}
               <form method="post" action="/steps/{{ step.id }}/delete{{ archive_query }}" data-confirm="Delete step {{ step.step_order }}?" data-confirm-tr="{{ step.step_order }}. adım silinsin mi?" data-confirm-tone="danger">
@@ -95,8 +95,8 @@
           <details>
             <summary>+ Add step</summary>
             <form class="inline" method="post" action="/tests/{{ tc.id }}/steps{{ archive_query }}">
-              <input name="action" placeholder="Step action..." required style="flex:1;" />
-              <input name="expected_result" placeholder="Expected result (optional)" style="flex:1;" />
+              {{ counted_field("action", demo.step.action, hint="Step action...", required=true) }}
+              {{ counted_field("expected_result", demo.step.expected_result, hint="Expected result (optional)") }}
               <button class="primary" type="submit">{{ icon('plus') }}Add Step</button>
             </form>
           </details>

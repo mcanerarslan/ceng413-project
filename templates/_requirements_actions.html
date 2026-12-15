@@ -1,11 +1,11 @@
 {% call editor("requirements", req.id, "Edit Requirement", return_to) %}
   <label class="edit-row">
     <span>Code</span>
-    <input name="code" value="{{ req.code }}" required />
+    {{ counted_field("code", demo.requirement.code, value=req.code, required=true) }}
   </label>
   <label class="edit-row">
     <span>Title</span>
-    {{ counted_field("title", value=req.title) }}
+    {{ counted_field("title", demo.requirement.title, value=req.title) }}
   </label>
   <label class="edit-row">
     <span>Priority</span>
@@ -25,11 +25,11 @@
   </label>
   <label class="edit-row">
     <span>Description</span>
-    {{ counted_field("description", value=req.description, hint="Description") }}
+    {{ counted_field("description", demo.requirement.description, value=req.description, hint="Description") }}
   </label>
   <label class="edit-row">
     <span>Criteria</span>
-    <textarea name="acceptance_criteria" rows="2" placeholder="Acceptance criteria">{{ req.acceptance_criteria }}</textarea>
+    {{ counted_field("acceptance_criteria", demo.requirement.acceptance_criteria, value=req.acceptance_criteria, hint="Acceptance criteria") }}
   </label>
 {% endcall %}
 <form method="post" action="/requirements/{{ req.id }}/delete{{ archive_query }}" data-confirm="Delete {{ req.code }} and all linked tests and runs? This also removes it from sprints." data-confirm-tr="{{ req.code }} ile bağlı testler ve koşumlar silinsin mi? Gereksinim sprintlerden de kaldırılacak." data-confirm-tone="danger">

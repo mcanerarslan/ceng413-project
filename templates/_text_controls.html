@@ -4,6 +4,12 @@
     const counter = wrapper.querySelector(".field-count");
     const count = counter.querySelector(".count-value");
     const limit = field.maxLength;
+    // Keep the full example readable when typing or when the placeholder is clipped.
+    field.addEventListener("focus", () => {
+      document.querySelectorAll(".counted-field.show-example").forEach(active => active.classList.remove("show-example"));
+      wrapper.classList.add("show-example");
+    });
+    field.form.addEventListener("reset", () => wrapper.classList.remove("show-example"));
     function refresh() {
       const used = field.value.length;
       count.textContent = used;
@@ -15,6 +21,22 @@
       field.setCustomValidity(used <= limit ? "" : tr
         ? "Lütfen metni " + limit + " karaktere kısaltın."
         : "Please shorten this text to " + limit + " characters.");
+      if (field.name === "steps" && used <= limit) {
+        const lines = field.value.split("\n");
+        for (const [i, line] of lines.entries()) {
+          const [action, ...rest] = line.split("|");
+          const actionLimit = Number(field.dataset.actionLimit);
+          const expectedLimit = Number(field.dataset.expectedLimit);
+          if (action.trim().length > actionLimit || rest.join("|").trim().length > expectedLimit) {
+            const isAction = action.trim().length > actionLimit;
+            const max = isAction ? actionLimit : expectedLimit;
+            field.setCustomValidity(tr
+              ? (i + 1) + ". satırdaki " + (isAction ? "işlem" : "beklenen sonuç") + " en fazla " + max + " karakter olabilir."
+              : "Line " + (i + 1) + " — shorten the " + (isAction ? "action" : "expected result") + " to " + max + " characters.");
+            break;
+          }
+        }
+      }
     }
     field.addEventListener("input", refresh);
     field.form.addEventListener("reset", () => requestAnimationFrame(refresh));

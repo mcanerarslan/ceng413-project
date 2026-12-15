@@ -1,7 +1,7 @@
 {% call editor("epics", epic.id, "Edit Epic", return_to) %}
   <label class="edit-row">
     <span>Title</span>
-    {{ counted_field("title", value=epic.title) }}
+    {{ counted_field("title", demo.epic.title, value=epic.title) }}
   </label>
   <div class="edit-pair">
     <label class="edit-row">
@@ -14,12 +14,12 @@
     </label>
     <label class="edit-row">
       <span>Rank</span>
-      <input name="priority_rank" type="number" min="1" value="{{ epic.priority_rank }}" />
+      <input name="priority_rank" type="number" min="1" max="{{ max_epic_rank }}" value="{{ epic.priority_rank }}" />
     </label>
   </div>
   <label class="edit-row">
     <span>Description</span>
-    {{ counted_field("description", value=epic.description, hint="Description") }}
+    {{ counted_field("description", demo.epic.description, value=epic.description, hint="Description") }}
   </label>
 {% endcall %}
 <form method="post" action="/epics/{{ epic.id }}/delete{{ archive_query }}" data-confirm="Delete “{{ epic.title }}” and all its requirements, tests and runs?" data-confirm-tr="“{{ epic.title }}” ile bağlı gereksinimler, testler ve koşumlar silinsin mi?" data-confirm-tone="danger">

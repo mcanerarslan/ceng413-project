@@ -747,7 +747,10 @@ def test_regular_runs_do_not_receive_demo_notes(client):
     client.post("/requirements/1/tests", data={"title": "Login test", "steps": "Open the login page"})
     page = client.post("/tests/1/runs", follow_redirects=True).data
     assert b'name="actual_result" value=""' in page
-    assert b"Check sign-in with an active student account." not in page
+    # Demo text is offered as a hint only, never as a saved run note.
+    assert b'placeholder="Run notes e.g., Check sign-in with an active student account."' in page
+    with client.application.extensions["engine"].connect() as conn:
+        assert conn.exec_driver_sql("SELECT notes FROM test_runs").scalar_one() == ""
 
 
 @pytest.mark.parametrize("page", ["/?page=runs", "/sprints/1/board"])
@@ -837,3 +840,98 @@ def test_project_description_limit_and_line_endings(client):
     data["description"] += "x"
     assert client.post("/projects/1/edit", data=data).status_code == 400
     assert b"Long project" in client.get("/").data
+
+
+@pytest.mark.parametrize("endpoint,limits", [
+    ("/projects", {"name": 64}),
+    ("/projects/1/edit", {"name": 64}),
+    ("/epics/1/requirements", {"code": 16}),
+    ("/requirements/1/edit", {"code": 16}),
+    ("/requirements/1/tests", {"code": 16, "preconditions": 512, "steps": 2048}),
+    ("/tests/1/steps", {"action": 512, "expected_result": 512}),
+    ("/steps/1/edit", {"action": 512, "expected_result": 512}),
+    ("/tests/1/edit", {"code": 16, "preconditions": 512}),
+    ("/projects/1/sprints", {"name": 64, "goal": 512}),
+    ("/sprints/1/edit", {"name": 64, "goal": 512}),
+    ("/tests/1/runs", {"notes": 1024}),
+    ("/runs/1/edit", {"notes": 1024}),
+])
+def test_workspace_field_limits(client, endpoint, limits):
+    client.post("/demo/seed")
+    data = {"title": "Limit check", **{field: "X" * size for field, size in limits.items()}}
+    if "steps" in limits:
+        data["steps"] = ("X" * 511 + "\n") * 4
+    for field, limit in limits.items():
+        result = client.post(endpoint, data={**data, field: data[field] + "X"})
+        assert result.status_code == 400
+        assert result.json["field"] == field
+        assert result.json["limit"] == limit
+    saved = client.post(endpoint, data=data, follow_redirects=True)
+    assert saved.status_code == 200
+    for field in limits:
+        assert data[field].splitlines()[0].encode() in saved.data
+
+
+def test_auto_code_stays_short_after_maximum_code():
+    from app import next_code
+
+    assert next_code("TC", ["TC-9999999999999", "TC-01"]) == "TC-02"
+
+
+@pytest.mark.parametrize("line,field", [
+    ("A" * 513 + "|OK", "action"),
+    ("Check|" + "B" * 513, "expected_result"),
+])
+def test_initial_step_limits_are_atomic(client, line, field):
+    client.post("/demo/seed")
+    result = client.post("/requirements/1/tests", data={
+        "title": "Invalid bulk case", "steps": "Open|OK\n" + line,
+    })
+    assert result.status_code == 400
+    assert result.json["field"] == field
+    assert result.json["step"] == 2
+    assert b"Invalid bulk case" not in client.get("/?page=tests").data
+
+
+@pytest.mark.parametrize("path", ["/projects/1/epics", "/epics/1/edit"])
+def test_rank_limits(client, path):
+    client.post("/demo/seed")
+    for rank in ("0", "101", "1.5", "-1", "1e2"):
+        assert client.post(path, data={"title": "Rank test", "priority_rank": rank}).status_code == 400
+    for rank in ("1", "100", ""):
+        assert client.post(path, data={"title": "Rank test", "priority_rank": rank}).status_code == 302
+
+
+@pytest.mark.parametrize("path,field,limit,data", [
+    ("/epics/1/requirements", "acceptance_criteria", 2048, {"title": "Example"}),
+    ("/requirements/1/edit", "acceptance_criteria", 2048, {"title": "Example"}),
+    ("/step-results/1", "actual_result", 512, {"note_only": "1"}),
+    ("/step-results/1", "actual_result", 512, {"status": "passed"}),
+])
+def test_criteria_and_result_limits(client, path, field, limit, data):
+    client.post("/demo/seed")
+    data[field] = "X" * limit
+    assert client.post(path, data=data).status_code == 302
+    data[field] += "X"
+    assert client.post(path, data=data).status_code == 400
+
+
+def test_search_limit(client):
+    assert client.get("/", query_string={"q": "a" * 128}).status_code == 200
+    assert client.get("/", query_string={"q": "a" * 129}).status_code == 400
+
+
+def test_demo_examples_do_not_fill_creation_fields(client):
+    empty = client.get("/").data
+    assert b'placeholder="Description (optional) e.g., Student portal demo project' in empty
+    assert b'name="name" value=""' in empty
+    client.post("/demo/seed")
+    for page, example in [
+        ("epics", "Students use their university account"),
+        ("requirements", "Students can log in using their school email"),
+        ("tests", "Confirm that a student with an active account"),
+        ("sprints", "Verify student sign-in"),
+    ]:
+        html = client.get("/?page=" + page).get_data(as_text=True)
+        assert "e.g., " + example in html
+    assert b"Open the login page | Login form is shown" in client.get("/?page=tests").data

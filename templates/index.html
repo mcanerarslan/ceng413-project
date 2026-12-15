@@ -272,8 +272,8 @@
           </div>
         </div>
         <form class="inline" method="post" action="/projects{{ archive_query }}">
-          <input name="name" placeholder="Project name (e.g., Campus Portal)" required style="flex:1;" {% if not perms.manage_projects %}disabled{% endif %} />
-          {{ counted_field("description", hint="Description (optional)", disabled=not perms.manage_projects) }}
+          {{ counted_field("name", demo.project.name.removesuffix(" (Demo)"), hint="Project name", disabled=not perms.manage_projects) }}
+          {{ counted_field("description", demo.project.description, hint="Description (optional)", disabled=not perms.manage_projects) }}
           <button class="primary" type="submit" {% if not perms.manage_projects %}disabled title="Requires PM or Admin role"{% endif %}>{{ icon('plus') }}Add Project</button>
         </form>
       </div>
@@ -289,7 +289,7 @@
             {% if show_archived %}
               <input type="hidden" name="show_archived" value="1" />
             {% endif %}
-            <input name="q" value="{{ q }}" placeholder="Filter requirements by code, title, criteria..." style="flex:1;" />
+            <input name="q" value="{{ q }}" maxlength="{{ search_limit }}" placeholder="Search requirements (e.g., {{ demo.requirement.code }})" style="flex:1;" />
             <select name="epic_id">
               <option value="">All Epics</option>
               {% for ep_opt in all_epics %}
@@ -331,11 +331,11 @@
                 {% call editor("projects", project.id, "Edit Project") %}
                   <label class="edit-row">
                     <span>Name</span>
-                    <input name="name" value="{{ project.name }}" required />
+                    {{ counted_field("name", demo.project.name.removesuffix(" (Demo)"), value=project.name) }}
                   </label>
                   <label class="edit-row">
                     <span>Description</span>
-                    {{ counted_field("description", value=project.description, hint="Description") }}
+                    {{ counted_field("description", demo.project.description, value=project.description, hint="Description") }}
                   </label>
                 {% endcall %}
                 <form method="post" action="/projects/{{ project.id }}/archive{{ archive_query }}">
@@ -393,7 +393,7 @@
   </div>
 
   <aside class="side-rail left-rail" aria-label="System Status &amp; Runtime">
-    <div class="rail-card">
+    <div class="rail-card" id="tour-probes">
       <div class="rail-eyebrow">System Services</div>
       <div class="rail-title">Live Probes &amp; CI</div>
       <div class="rail-list">
@@ -420,7 +420,7 @@
       </div>
     </div>
 
-    <div class="rail-card">
+    <div class="rail-card" id="tour-runtime">
       <div class="rail-eyebrow">Runtime &amp; Security</div>
       <div class="rail-title">Service Posture</div>
       <div class="rail-list">
