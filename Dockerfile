@@ -10,7 +10,7 @@ FROM python:3.12-slim-bookworm AS runtime
 WORKDIR /app
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends --only-upgrade util-linux \
+    && apt-get install -y --no-install-recommends --only-upgrade util-linux login passwd \
     && rm -rf /var/lib/apt/lists/* \
     && /usr/local/bin/python -m pip uninstall -y pip
 ENV PATH="/opt/venv/bin:$PATH" PORT=8080
